@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Real-Time Object Detection &amp; Tracking</title>
+  <meta name="description" content="Detect, track and count objects in video with YOLO and ByteTrack.">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js" charset="utf-8" defer></script>
+  <script src="js/config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo"></div>Object Detection &amp; Tracking</div>
+  <nav>
+    <a href="#/analyze" data-view="analyze">Analyze video</a>
+    <a href="#/live" data-view="live">Live webcam</a>
+    <a href="#/history" data-view="history">History</a>
+    <a href="#/about" data-view="about">About</a>
+  </nav>
+  <div class="status-pill"><span class="dot" id="server-dot"></span><span id="server-status">Connecting…</span></div>
+</header>
+
+<main>
+  <!-- ======================= Analyze video ======================= -->
+  <section class="view" id="view-analyze">
+    <div class="view-head">
+      <h2>Analyze a recorded video</h2>
+      <p>Upload a clip, draw counting lines and monitoring zones on the first frame, then start processing.</p>
+    </div>
+    <div class="grid-2">
+      <div>
+        <div class="panel">
+          <label class="dropzone" id="dropzone">
+            <input type="file" id="file-input" accept="video/*" hidden>
+            <div><strong>Drop a video here or click to choose</strong>
+              <span id="upload-limits">MP4, MOV, AVI, MKV or WebM</span></div>
+          </label>
+          <div id="analyze-stage-wrap" class="hidden">
+            <div class="stage" id="analyze-stage">
+              <video id="analyze-video" muted playsinline preload="auto"></video>
+              <canvas class="editor idle" id="analyze-editor"></canvas>
+            </div>
+            <div class="toolbar" data-geo-toolbar="analyze"></div>
+            <div class="row" style="margin-top:8px">
+              <input type="range" id="analyze-scrub" min="0" max="1000" value="0" style="flex:1">
+              <span class="muted small" id="analyze-file-info"></span>
+              <button id="analyze-change">Change video</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <aside>
+        <div class="panel stack" data-settings="analyze"></div>
+        <div class="panel stack">
+          <h3>Lines &amp; zones</h3>
+          <div class="geo-list" data-geo-list="analyze"><span class="muted small">None yet. Use the tools under the video.</span></div>
+        </div>
+        <div class="panel">
+          <button class="primary" id="analyze-start" disabled style="width:100%;justify-content:center">Start processing</button>
+          <p class="hint" id="analyze-note" style="margin:8px 0 0"></p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================= Live webcam ======================= -->
+  <section class="view" id="view-live">
+    <div class="view-head">
+      <h2>Live webcam</h2>
+      <p>Frames from your camera are analysed on this computer and the results are drawn back here in real time.</p>
+    </div>
+    <div class="grid-2">
+      <div>
+        <div class="panel">
+          <div class="stage" id="live-stage">
+            <div class="placeholder" id="live-placeholder">Camera is off.<br>Click “Start camera”, then draw lines or zones if you like.</div>
+            <video id="live-video" muted playsinline class="hidden"></video>
+            <canvas id="live-overlay" style="pointer-events:none"></canvas>
+            <canvas class="editor idle" id="live-editor"></canvas>
+          </div>
+          <div class="toolbar">
+            <button id="live-camera">Start camera</button>
+            <select id="live-device" style="width:auto" class="hidden"></select>
+            <button class="primary" id="live-start" disabled>Start analysis</button>
+            <button class="danger hidden" id="live-stop">Stop</button>
+            <span class="spacer"></span>
+            <span class="muted small" id="live-info"></span>
+          </div>
+          <div class="toolbar" data-geo-toolbar="live"></div>
+        </div>
+        <div class="kpis" id="live-kpis" style="margin-top:16px"></div>
+        <div class="charts">
+          <div class="panel chart-panel"><h3>Active objects over time</h3><div class="chart" id="live-chart-time"></div></div>
+          <div class="panel chart-panel"><h3>Unique objects by class</h3><div class="chart" id="live-chart-class"></div></div>
+        </div>
+      </div>
+      <aside>
+        <div class="panel stack" data-settings="live"></div>
+        <div class="panel stack">
+          <h3>Lines &amp; zones</h3>
+          <div class="geo-list" data-geo-list="live"><span class="muted small">None yet.</span></div>
+        </div>
+        <div class="panel">
+          <h3 style="margin-bottom:8px">Event log</h3>
+          <div class="event-log" id="live-events"><span class="muted small">Line crossings and zone events appear here.</span></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================= History ======================= -->
+  <section class="view" id="view-history">
+    <div class="view-head">
+      <h2>Session history</h2>
+      <p>Every processed video and live session, with its analytics and exports.</p>
+      <span class="spacer"></span>
+      <button id="history-refresh">Refresh</button>
+    </div>
+    <div class="panel" style="padding:0;overflow-x:auto">
+      <table>
+        <thead><tr><th>Started</th><th>Source</th><th>Type</th><th>Status</th><th class="num">Duration</th>
+          <th class="num">Unique objects</th><th class="num">Line in / out</th><th class="num">FPS</th><th></th></tr></thead>
+        <tbody id="history-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ======================= Session ======================= -->
+  <section class="view" id="view-session">
+    <div class="view-head">
+      <h2 id="session-title">Session</h2>
+      <span class="badge" id="session-badge"></span>
+      <p id="session-sub"></p>
+      <span class="spacer"></span>
+      <button id="session-cancel" class="danger hidden">Cancel</button>
+      <button id="session-delete" class="danger hidden">Delete</button>
+    </div>
+    <div class="panel hidden" id="session-progress-panel">
+      <div class="row"><strong id="session-progress-label">Processing…</strong><span class="spacer"></span><span class="muted small" id="session-progress-eta"></span></div>
+      <div class="progress" style="margin-top:8px"><div id="session-progress-bar"></div></div>
+    </div>
+    <div class="panel hidden" id="session-error" style="border-color:var(--danger)"></div>
+    <div class="kpis" id="session-kpis" style="margin-top:16px"></div>
+    <div class="grid-2" style="margin-top:16px">
+      <div class="panel" id="session-video-panel">
+        <h3 style="margin-bottom:8px">Annotated video</h3>
+        <div class="stage"><video id="session-video" controls playsinline></video></div>
+      </div>
+      <aside>
+        <div class="panel">
+          <h3 style="margin-bottom:8px">Downloads</h3>
+          <div class="downloads" id="session-downloads"></div>
+        </div>
+        <div class="panel" id="session-zones-panel">
+          <h3 style="margin-bottom:8px">Zones</h3>
+          <div id="session-zones"></div>
+        </div>
+      </aside>
+    </div>
+    <div class="charts">
+      <div class="panel chart-panel"><h3>Unique objects by class</h3><div class="chart" id="chart-class"></div></div>
+      <div class="panel chart-panel"><h3>Objects over time</h3><div class="chart" id="chart-time"></div></div>
+      <div class="panel chart-panel"><h3>Line crossings by direction</h3><div class="chart" id="chart-lines"></div></div>
+    </div>
+  </section>
+
+  <!-- ======================= About ======================= -->
+  <section class="view" id="view-about">
+    <div class="panel stack" style="max-width:860px">
+      <h2>How it works</h2>
+      <p><strong>Detection</strong> finds objects in a single frame; <strong>tracking</strong> links those detections across
+        frames so each object keeps one ID. This app runs a COCO-pretrained <strong>YOLO11n</strong> detector (exported to ONNX),
+        associates detections with <strong>ByteTrack</strong> (Kalman-filter motion prediction plus two-stage IoU matching that
+        also uses low-confidence boxes), and feeds the tracks to an analytics engine that counts line crossings, monitors zones,
+        measures dwell time and flags stationary objects.</p>
+      <p><code>video → OpenCV decode → YOLO → ByteTrack → analytics → annotated video, dashboard, CSV</code></p>
+      <h3>Known limitations</h3>
+      <ul>
+        <li>Long occlusions, look-alike objects, camera cuts and crowds can cause ID switches; a switched ID can be counted twice or missed at a line.</li>
+        <li>Small or distant objects are often missed by the nano model at 640 px input.</li>
+        <li>Speed in km/h is only reported when the camera is calibrated (four image points mapped to ground-plane metres via the API). Pixel displacement alone is not a real-world speed.</li>
+        <li>Everything runs on this computer: speed depends on its CPU/GPU. Lower the model input size if the live view lags.</li>
+      </ul>
+      <p class="muted small" id="about-model"></p>
+    </div>
+  </section>
+</main>
+<footer>YOLO11 (Ultralytics, AGPL-3.0) · ByteTrack · OpenCV · FastAPI</footer>
+</body>
+</html>

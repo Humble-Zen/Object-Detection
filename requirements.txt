@@ -1,0 +1,14 @@
+# Runtime requirements: the web app (python -m odt) and the real-time CLI (python -m odt.cli).
+# No PyTorch needed: inference runs on ONNX Runtime with the bundled models/yolo11n.onnx.
+# Tested with: fastapi 0.168, uvicorn 0.57, onnxruntime 1.32, opencv-python 5.1, numpy 2.4, scipy 1.17.
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+pydantic>=2.6,<3
+# Windows: the DirectML build runs the model on any DirectX 12 GPU (falls back to CPU automatically).
+onnxruntime>=1.17; sys_platform != "win32"
+onnxruntime-directml>=1.17; sys_platform == "win32"
+opencv-python>=4.9
+numpy>=1.26
+scipy>=1.11
+imageio-ffmpeg>=0.5

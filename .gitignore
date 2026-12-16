@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+samples/
+runs/
+*.mp4
+*.avi
+*.mov
+*.mkv
+# PyTorch weights are re-downloadable; the exported ONNX model is committed (used by the server)
+models/*.pt
+.env
+.vscode/
+.idea/
+.DS_Store
