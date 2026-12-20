@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Real-Time Object Detection &amp; Tracking: Project Report</title>
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 17mm 20mm 17mm;
+    @bottom-left { content: "Real-Time Object Detection & Tracking · Project Report"; font: 8pt "Segoe UI", Arial, sans-serif; color: #7a8796; }
+    @bottom-right { content: counter(page) " / " counter(pages); font: 8pt "Segoe UI", Arial, sans-serif; color: #7a8796; }
+  }
+  @page :first { @bottom-left { content: none; } @bottom-right { content: none; } }
+  :root { --ink: #17202b; --muted: #5d6b7b; --accent: #1f6feb; --accent2: #0e9f7e; --line: #d9e0e8; --soft: #f3f6fa; --warn: #b7791f; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Inter, Arial, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 21pt; margin: 0 0 4mm; line-height: 1.2; }
+  h2 { font-size: 15pt; margin: 0 0 3mm; padding-bottom: 1.5mm; border-bottom: 2px solid var(--accent); break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.6mm; }
+  ul, ol { margin: 0 0 3mm; padding-left: 5.5mm; }
+  li { margin-bottom: 1mm; }
+  section { break-before: page; }
+  section.flow { break-before: auto; margin-top: 8mm; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.8pt; background: var(--soft); padding: 0 1.2mm; border-radius: 3px; }
+  pre { font-family: Consolas, monospace; font-size: 8.6pt; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 3mm; white-space: pre-wrap; margin: 0 0 3mm; }
+  table { width: 100%; border-collapse: collapse; margin: 1mm 0 4mm; font-size: 9pt; break-inside: auto; }
+  th { background: #1d2b3a; color: #fff; text-align: left; font-weight: 600; padding: 1.6mm 2.2mm; }
+  td { padding: 1.5mm 2.2mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr { break-inside: avoid; }
+  tbody tr:nth-child(even) td { background: #f8fafc; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .muted { color: var(--muted); }
+  .small { font-size: 8.5pt; }
+  .callout { border-left: 4px solid var(--accent); background: #eef4fe; padding: 3mm 4mm; border-radius: 0 6px 6px 0; margin: 2mm 0 4mm; break-inside: avoid; }
+  .callout.green { border-color: var(--accent2); background: #eaf7f3; }
+  .callout.amber { border-color: var(--warn); background: #fdf6e7; }
+  .callout b:first-child { display: block; margin-bottom: 1mm; }
+  figure { margin: 2mm 0 5mm; break-inside: avoid; }
+  figure img, figure svg { width: 100%; display: block; border: 1px solid var(--line); border-radius: 6px; }
+  figure svg { border: none; }
+  figcaption { font-size: 8.5pt; color: var(--muted); margin-top: 1.5mm; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 3mm 0 5mm; }
+  .kpi { border: 1px solid var(--line); border-radius: 6px; padding: 2.5mm 3mm; break-inside: avoid; }
+  .kpi .v { font-size: 16pt; font-weight: 700; color: var(--accent); line-height: 1.15; }
+  .kpi .l { font-size: 8.3pt; color: var(--muted); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+  .tag { display: inline-block; font-size: 7.8pt; padding: 0.3mm 2mm; border-radius: 10px; background: var(--soft); border: 1px solid var(--line); margin-right: 1mm; }
+  /* cover */
+  .cover { height: 255mm; display: flex; flex-direction: column; }
+  .cover .band { background: linear-gradient(135deg, #0f1b2a, #1d3557); color: #fff; border-radius: 10px; padding: 16mm 14mm 14mm; }
+  .cover .eyebrow { letter-spacing: .14em; text-transform: uppercase; font-size: 8.5pt; color: #9cc3ff; }
+  .cover h1 { color: #fff; font-size: 29pt; margin: 4mm 0 3mm; }
+  .cover .sub { font-size: 12pt; color: #cfe0f5; }
+  .cover .meta { margin-top: 10mm; display: grid; grid-template-columns: 34mm 1fr; row-gap: 1.6mm; font-size: 9.5pt; }
+  .cover .meta div:nth-child(odd) { color: var(--muted); }
+  .cover .hero { margin-top: 9mm; }
+  .cover .hero img { width: 100%; border-radius: 8px; border: 1px solid var(--line); }
+  .toc { margin-top: auto; columns: 2; font-size: 9.5pt; padding-top: 6mm; }
+  .toc div { break-inside: avoid; padding: .6mm 0; border-bottom: 1px dotted var(--line); }
+</style>
+</head>
+<body>
+
+<!-- =============================== COVER =============================== -->
+<div class="cover">
+  <div class="band">
+    <div class="eyebrow">Portfolio Project 02 · Computer Vision · Project Report</div>
+    <h1>Real-Time Object Detection &amp; Tracking</h1>
+    <div class="sub">A local-first video analytics application built on YOLO11, ByteTrack and OpenCV, which detects, tracks, counts and monitors objects in live or recorded video.</div>
+  </div>
+  <div class="meta">
+    <div>Author</div><div>Ajeet A Jaiswar</div>
+    <div>Repository</div><div>github.com/Humble-Zen/Object-Detection</div>
+    <div>Version</div><div>1.0 · 16 December 2026</div>
+    <div>Stack</div><div>Python · YOLO11n · ONNX Runtime (DirectML / CPU) · ByteTrack · OpenCV · FastAPI · SQLite · JavaScript + Plotly</div>
+  </div>
+  <div class="hero"><img src="img/annotated-frame.jpg" alt="Annotated traffic frame"></div>
+  <div class="toc">
+    <div>1. Executive summary</div>
+    <div>2. Problem and use cases</div>
+    <div>3. Features</div>
+    <div>4. Architecture</div>
+    <div>5. Core algorithms</div>
+    <div>6. Technology choices and rationale</div>
+    <div>7. Performance</div>
+    <div>8. Quality and testing</div>
+    <div>9. Limitations</div>
+    <div>10. Improvements and roadmap</div>
+    <div>Appendix: running, API and data</div>
+  </div>
+</div>
+
+<!-- =============================== 1. SUMMARY =============================== -->
+<section>
+  <h2>1. Executive summary</h2>
+  <p>Video holds useful information about objects, how they move and how they interact with monitored areas, but
+    reviewing it by hand is slow. This project processes live or recorded video and turns it into structured data:
+    it <b>detects</b> objects in each frame, gives each object a <b>persistent tracking ID</b> across frames, and runs
+    an <b>analytics engine</b> that counts virtual-line crossings by direction, monitors zones (entries, exits,
+    occupancy, dwell time) and flags stationary objects. Results appear in a browser dashboard, as an annotated video
+    and as CSV reports, and every session is saved to a local history.</p>
+  <p>The whole system runs on the user's own computer. It is downloaded from GitHub and started with one command
+    (<code>start.bat</code> on Windows, <code>./start.sh</code> on macOS/Linux), which installs the dependencies and opens the
+    app in the browser. It uses the GPU when one is available (DirectML on Windows) and otherwise falls back to the CPU.</p>
+
+  <div class="kpis">
+    <div class="kpi"><div class="v">~5 ms</div><div class="l">YOLO11n inference per frame on the GPU (640 px input)</div></div>
+    <div class="kpi"><div class="v">40.7 FPS</div><div class="l">End to end on a 4K clip, including decoding and writing the annotated H.264 video</div></div>
+    <div class="kpi"><div class="v">84 FPS</div><div class="l">Live webcam path round trip at 640×360, nearly 3× a webcam's 30 FPS</div></div>
+    <div class="kpi"><div class="v">0 servers</div><div class="l">Everything runs locally: no cloud cost, and video never leaves the machine</div></div>
+  </div>
+
+  <h3>What was delivered</h3>
+  <table>
+    <thead><tr><th style="width:32%">Spec deliverable</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Process live and recorded video</td><td>Done: webcam in the browser, video files, and RTSP/CCTV streams through the command-line tool (CLI)</td></tr>
+      <tr><td>Detection with boxes, labels, confidence</td><td>Done: 80 COCO classes, adjustable confidence threshold, choice of which classes to detect</td></tr>
+      <tr><td>Multi-object tracking with IDs and trajectories</td><td>Done: ByteTrack implemented from scratch; trajectories drawn as trails</td></tr>
+      <tr><td>Line-crossing counts and region monitoring</td><td>Done: lines and zones are drawn in the UI, with counts by direction and class, occupancy and dwell time</td></tr>
+      <tr><td>Movement analytics</td><td>Done: direction, stationary detection, entry/exit timestamps; speed only when the camera is calibrated, as the spec requires</td></tr>
+      <tr><td>Dashboard, session analytics, CSV export</td><td>Done: KPIs and charts, 4 CSV reports, annotated MP4, SQLite session history</td></tr>
+      <tr><td>Documented FPS and inference latency</td><td>Done: measured in-app and with <code>scripts/benchmark.py</code> (Section 7)</td></tr>
+      <tr><td>Source, setup instructions, README</td><td>Done: public repository with a one-command launcher</td></tr>
+      <tr><td>Demonstrations of tracking and failure cases</td><td>Partly done: limitations are documented and failure cases explained; a recorded demo video still needs publishable footage</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- =============================== 2. USE CASES =============================== -->
+<section>
+  <h2>2. Problem and use cases</h2>
+  <p>The platform is generic: detection, tracking and analytics are configured per session (which classes, where the lines and
+    zones go, and the thresholds). Traffic counting is the first demonstration, not the only application. Because it runs locally,
+    footage is never uploaded to a third party, which matters for privacy-sensitive settings.</p>
+  <table>
+    <thead><tr><th style="width:22%">Use case</th><th style="width:38%">How the features map to it</th><th>Example output</th></tr></thead>
+    <tbody>
+      <tr><td><b>Traffic monitoring</b></td><td>Counting line across the road; classes car, bus, truck, motorcycle, bicycle; direction split</td><td>"3 cars in, 3 cars + 1 truck out between 08:00 and 08:15", vehicle mix chart</td></tr>
+      <tr><td><b>Retail footfall</b></td><td>Line at the entrance (in/out = visitors entering and leaving); zones around displays with dwell time</td><td>Visitors per hour, average time spent at a display, current occupancy</td></tr>
+      <tr><td><b>Occupancy limits</b></td><td>Zone over a room or area; live occupancy by class</td><td>"14 people in the zone"; CSV for capacity reports</td></tr>
+      <tr><td><b>Restricted-area safety</b></td><td>Zone over a danger area (machinery, rail edge); zone-entry events with timestamps</td><td>Event log of every intrusion with track ID and time</td></tr>
+      <tr><td><b>Parking and loitering</b></td><td>Stationary detection with a configurable time</td><td>Vehicles stopped in a no-stopping zone for more than 60 s</td></tr>
+      <tr><td><b>Queue monitoring</b></td><td>Zone over the queue; dwell time on exit</td><td>Average waiting time, queue length over time</td></tr>
+      <tr><td><b>Pets and wildlife</b></td><td>Classes dog, cat, bird and others; zones for feeders or doors</td><td>How often and how long animals visit an area</td></tr>
+      <tr><td><b>Sports and events</b></td><td>Person tracking with trajectories; lines at gates</td><td>Gate throughput, movement paths</td></tr>
+    </tbody>
+  </table>
+  <div class="callout amber"><b>Responsible use</b>Tracking people is sensitive. The local-first design avoids sending footage elsewhere, but anyone
+    deploying the tool on real cameras must follow local privacy law (for example signage, consent, retention limits). The roadmap includes
+    face blurring and automatic data retention (Section 10).</div>
+</section>
+
+<!-- =============================== 3. FEATURES =============================== -->
+<section>
+  <h2>3. Features</h2>
+  <div class="two">
+    <div>
+      <h3>Detection</h3>
+      <ul>
+        <li>YOLO11n pretrained on COCO (80 classes); people, vehicles and two-wheelers are on by default</li>
+        <li>Adjustable confidence threshold and model input size (320–640 px)</li>
+        <li>Choice of which classes to detect, with colour-coded chips</li>
+      </ul>
+      <h3>Tracking</h3>
+      <ul>
+        <li>Unique, persistent ID per object (ByteTrack)</li>
+        <li>Handles short occlusions; each track's class is decided by a score-weighted vote, so labels don't flicker between, say, car and truck</li>
+        <li>Trajectory trails on screen and stored per frame</li>
+      </ul>
+      <h3>Analytics</h3>
+      <ul>
+        <li>Any number of counting lines, with in/out direction by class</li>
+        <li>Polygon zones: entries, exits, live occupancy, dwell time</li>
+        <li>Stationary alerts, 8-way heading, entry/exit timestamps</li>
+        <li>Speed in km/h only with a 4-point ground-plane calibration</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Application</h3>
+      <ul>
+        <li><b>Analyze video:</b> choose a file, draw lines and zones on the first frame, then process it in the background with a progress bar and ETA</li>
+        <li><b>Live webcam:</b> camera frames are analysed in real time, with the overlay drawn in the browser, a live event log and charts</li>
+        <li><b>History:</b> every session with its summary; open, compare, delete</li>
+        <li><b>Dashboard:</b> KPI tiles; charts of unique objects by class, objects over time, and crossings by direction</li>
+        <li><b>Exports:</b> annotated H.264 MP4 plus detections, events, tracks and summary CSVs</li>
+        <li><b>CLI:</b> OpenCV window for a webcam, file or RTSP stream; optional saving to history</li>
+        <li><b>REST + WebSocket API</b> with interactive docs at <code>/docs</code></li>
+      </ul>
+    </div>
+  </div>
+  <figure><img src="img/dashboard.png" alt="Session dashboard">
+    <figcaption>Figure 1: Session report for a 21-second 4K motorway clip processed on the GPU: 22 unique vehicles, 3 in / 4 out at the
+      counting line, 14 zone entries with 1.8 s average dwell, at 40.7 FPS. The annotated video carries IDs, trails, the counting line and the zone.</figcaption></figure>
+</section>
+
+<!-- =============================== 4. ARCHITECTURE =============================== -->
+<section>
+  <h2>4. Architecture</h2>
+  <p>The application is a single Python process on the user's machine. A FastAPI server provides the REST API and the WebSocket,
+    and serves the browser UI. All three ways of running it (uploaded video, live webcam, CLI) share one processing core: a
+    <i>session recorder</i> wrapped around the detect → track → analyse <i>pipeline</i>, which writes to the same SQLite store.</p>
+
+  <figure>
+  <svg viewBox="0 0 720 430" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" font-size="11">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d6b7b"/></marker>
+    </defs>
+    <rect x="4" y="4" width="712" height="422" rx="10" fill="#fbfcfe" stroke="#c9d3de" stroke-dasharray="5 4"/>
+    <text x="18" y="24" font-weight="700" fill="#5d6b7b" font-size="10.5" letter-spacing="1">USER'S COMPUTER</text>
+
+    <!-- browser -->
+    <rect x="20" y="38" width="250" height="118" rx="8" fill="#eef4fe" stroke="#1f6feb"/>
+    <text x="34" y="58" font-weight="700" font-size="12">Browser UI</text>
+    <text x="34" y="74" fill="#5d6b7b">Vanilla JS · Plotly · Canvas</text>
+    <text x="34" y="94">• Analyze video (line/zone editor)</text>
+    <text x="34" y="110">• Live webcam (getUserMedia + overlay)</text>
+    <text x="34" y="126">• History &amp; session dashboard</text>
+    <text x="34" y="142">• CSV / MP4 downloads</text>
+
+    <!-- CLI -->
+    <rect x="20" y="176" width="250" height="62" rx="8" fill="#f3f6fa" stroke="#8a9ab0"/>
+    <text x="34" y="196" font-weight="700" font-size="12">CLI  (python -m odt.cli)</text>
+    <text x="34" y="213" fill="#5d6b7b">Webcam · file · RTSP → OpenCV window</text>
+    <text x="34" y="228" fill="#5d6b7b">optional --save MP4, --record history</text>
+
+    <!-- FastAPI -->
+    <rect x="330" y="38" width="370" height="88" rx="8" fill="#eaf7f3" stroke="#0e9f7e"/>
+    <text x="344" y="58" font-weight="700" font-size="12">FastAPI app  (python -m odt)</text>
+    <text x="344" y="78">REST: /api/sessions, /video, /export/*.csv, /meta</text>
+    <text x="344" y="95">WebSocket: /api/ws/live (JPEG in → tracks + stats out)</text>
+    <text x="344" y="112">Static files: serves the browser UI</text>
+
+    <line x1="270" y1="78" x2="328" y2="78" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)" marker-start="url(#arr)"/>
+    <text x="276" y="72" font-size="9" fill="#5d6b7b">HTTP</text>
+    <line x1="270" y1="112" x2="328" y2="112" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)" marker-start="url(#arr)"/>
+    <text x="276" y="106" font-size="9" fill="#5d6b7b">WS</text>
+
+    <!-- job worker + live handler -->
+    <rect x="330" y="146" width="178" height="56" rx="8" fill="#fff" stroke="#8a9ab0"/>
+    <text x="342" y="166" font-weight="700">Video job worker</text>
+    <text x="342" y="182" fill="#5d6b7b" font-size="10">queue · background thread</text>
+    <text x="342" y="195" fill="#5d6b7b" font-size="10">progress · cancel · H.264 out</text>
+    <rect x="522" y="146" width="178" height="56" rx="8" fill="#fff" stroke="#8a9ab0"/>
+    <text x="534" y="166" font-weight="700">Live session handler</text>
+    <text x="534" y="182" fill="#5d6b7b" font-size="10">one frame in flight</text>
+    <text x="534" y="195" fill="#5d6b7b" font-size="10">(backpressure) · per-frame JSON</text>
+    <line x1="419" y1="126" x2="419" y2="144" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="611" y1="126" x2="611" y2="144" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <!-- session recorder + pipeline -->
+    <rect x="20" y="258" width="680" height="96" rx="8" fill="#f7f9fc" stroke="#1d2b3a"/>
+    <text x="34" y="277" font-weight="700" font-size="12">SessionRecorder → Pipeline</text>
+    <text x="250" y="277" fill="#5d6b7b" font-size="10">buffers track records + events · computes live stats · finalises summary</text>
+    <g font-size="10.5">
+      <rect x="34" y="288" width="140" height="54" rx="6" fill="#eef4fe" stroke="#1f6feb"/>
+      <text x="44" y="306" font-weight="700">Detector</text><text x="44" y="321">YOLO11n · ONNX Runtime</text><text x="44" y="335" fill="#5d6b7b">DirectML / CUDA / CPU</text>
+      <rect x="200" y="288" width="140" height="54" rx="6" fill="#eef4fe" stroke="#1f6feb"/>
+      <text x="210" y="306" font-weight="700">ByteTrack</text><text x="210" y="321">Kalman + Hungarian</text><text x="210" y="335" fill="#5d6b7b">persistent IDs</text>
+      <rect x="366" y="288" width="150" height="54" rx="6" fill="#eef4fe" stroke="#1f6feb"/>
+      <text x="376" y="306" font-weight="700">Analytics engine</text><text x="376" y="321">lines · zones · dwell</text><text x="376" y="335" fill="#5d6b7b">direction · stationary · speed</text>
+      <rect x="542" y="288" width="146" height="54" rx="6" fill="#eef4fe" stroke="#1f6feb"/>
+      <text x="552" y="306" font-weight="700">Annotator + writer</text><text x="552" y="321">boxes · IDs · trails</text><text x="552" y="335" fill="#5d6b7b">ffmpeg → H.264 MP4</text>
+    </g>
+    <line x1="174" y1="315" x2="198" y2="315" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="340" y1="315" x2="364" y2="315" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="516" y1="315" x2="540" y2="315" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="419" y1="202" x2="419" y2="256" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="611" y1="202" x2="611" y2="256" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="145" y1="238" x2="145" y2="256" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <!-- storage -->
+    <rect x="20" y="372" width="330" height="44" rx="8" fill="#fff8e8" stroke="#b7791f"/>
+    <text x="34" y="390" font-weight="700">SQLite  (data/odt.sqlite3)</text>
+    <text x="34" y="406" fill="#5d6b7b" font-size="10">sessions · track_records (per frame) · events</text>
+    <rect x="370" y="372" width="330" height="44" rx="8" fill="#fff8e8" stroke="#b7791f"/>
+    <text x="384" y="390" font-weight="700">Files  (data/videos, data/uploads)</text>
+    <text x="384" y="406" fill="#5d6b7b" font-size="10">annotated MP4s · uploads deleted after processing</text>
+    <line x1="185" y1="354" x2="185" y2="370" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="535" y1="354" x2="535" y2="370" stroke="#5d6b7b" stroke-width="1.5" marker-end="url(#arr)"/>
+  </svg>
+  <figcaption>Figure 2: System architecture. Every component runs in one process on the user's machine; the browser talks to it over localhost.</figcaption>
+  </figure>
+
+  <h3>Data flow for the three modes</h3>
+  <table>
+    <thead><tr><th style="width:17%">Mode</th><th>Flow</th></tr></thead>
+    <tbody>
+      <tr><td><b>Analyze video</b></td><td>The browser shows the file's first frame locally, and the user draws lines and zones (stored as normalised 0–1 coordinates). The file and its config are
+        uploaded to <code>POST /api/sessions/video</code>, then queued. The worker thread decodes frames with OpenCV, samples them to the chosen analysis FPS, and runs the pipeline.
+        It writes the annotated frames to H.264 and stores records and events in batches. The browser polls status and live stats, then renders the final report.</td></tr>
+      <tr><td><b>Live webcam</b></td><td>The browser captures camera frames, resizes them (e.g. 640 px wide), JPEG-encodes them and sends them over the WebSocket. The server decodes and processes each frame and replies with
+        JSON (boxes, IDs, trails, events, stats). The browser draws the overlay itself, so no video is streamed back. Only one frame is in flight at a time, so the
+        frame rate adapts automatically to the machine's speed.</td></tr>
+      <tr><td><b>CLI</b></td><td>OpenCV reads a webcam, file or RTSP stream and shows the annotated result in a window. <code>--save</code> writes an MP4; <code>--record</code> adds the session to the
+        same history that the web UI shows.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Module map</h3>
+  <table>
+    <thead><tr><th style="width:24%">Module</th><th>Responsibility</th><th class="num">Lines</th></tr></thead>
+    <tbody>
+      <tr><td><code>odt/detector.py</code></td><td>ONNX Runtime YOLO detector, letterboxing, NMS, GPU provider selection and fallback; optional Ultralytics/PyTorch backend</td><td class="num">292</td></tr>
+      <tr><td><code>odt/tracker.py</code></td><td>ByteTrack: Kalman filter, two-stage association, track lifecycle</td><td class="num">313</td></tr>
+      <tr><td><code>odt/analytics.py</code></td><td>Lines, zones, dwell, direction, stationary, calibrated speed, time series, summaries</td><td class="num">302</td></tr>
+      <tr><td><code>odt/pipeline.py</code>, <code>session.py</code></td><td>Per-frame orchestration, FPS/latency statistics, persistence buffering</td><td class="num">~190</td></tr>
+      <tr><td><code>odt/api/</code></td><td>FastAPI app, WebSocket, background job worker, H.264 writer</td><td class="num">~480</td></tr>
+      <tr><td><code>odt/storage.py</code>, <code>reports.py</code></td><td>SQLite schema and access; streamed CSV generation</td><td class="num">~250</td></tr>
+      <tr><td><code>web/</code></td><td>Browser UI: line/zone editor, live overlay, dashboard, charts</td><td class="num">1,181</td></tr>
+      <tr><td><code>tests/</code></td><td>Unit and end-to-end API tests</td><td class="num">273</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- =============================== 5. ALGORITHMS =============================== -->
+<section>
+  <h2>5. Core algorithms</h2>
+  <figure>
+  <svg viewBox="0 0 720 112" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" font-size="10.5">
+    <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5d6b7b"/></marker></defs>
+    <g>
+      <rect x="2" y="10" width="104" height="92" rx="8" fill="#f3f6fa" stroke="#8a9ab0"/>
+      <text x="12" y="30" font-weight="700">Frame</text><text x="12" y="48">decode, resize</text><text x="12" y="64">to ≤1280 px</text><text x="12" y="82" fill="#5d6b7b">OpenCV</text>
+      <rect x="124" y="10" width="104" height="92" rx="8" fill="#eef4fe" stroke="#1f6feb"/>
+      <text x="134" y="30" font-weight="700">Preprocess</text><text x="134" y="48">letterbox to</text><text x="134" y="64">stride-32 rect</text><text x="134" y="82" fill="#5d6b7b">BGR→RGB, /255</text>
+      <rect x="246" y="10" width="104" height="92" rx="8" fill="#eef4fe" stroke="#1f6feb"/>
+      <text x="256" y="30" font-weight="700">YOLO11n</text><text x="256" y="48">84 × N output</text><text x="256" y="64">box + 80 scores</text><text x="256" y="82" fill="#5d6b7b">ONNX Runtime</text>
+      <rect x="368" y="10" width="104" height="92" rx="8" fill="#eef4fe" stroke="#1f6feb"/>
+      <text x="378" y="30" font-weight="700">Postprocess</text><text x="378" y="48">score filter</text><text x="378" y="64">class-aware NMS</text><text x="378" y="82" fill="#5d6b7b">un-letterbox</text>
+      <rect x="490" y="10" width="104" height="92" rx="8" fill="#eaf7f3" stroke="#0e9f7e"/>
+      <text x="500" y="30" font-weight="700">ByteTrack</text><text x="500" y="48">predict, match</text><text x="500" y="64">high → low → new</text><text x="500" y="82" fill="#5d6b7b">IDs, class vote</text>
+      <rect x="612" y="10" width="104" height="92" rx="8" fill="#fff8e8" stroke="#b7791f"/>
+      <text x="622" y="30" font-weight="700">Analytics</text><text x="622" y="48">lines, zones</text><text x="622" y="64">dwell, still</text><text x="622" y="82" fill="#5d6b7b">events, stats</text>
+    </g>
+    <g stroke="#5d6b7b" stroke-width="1.5">
+      <line x1="106" y1="56" x2="122" y2="56" marker-end="url(#a2)"/><line x1="228" y1="56" x2="244" y2="56" marker-end="url(#a2)"/>
+      <line x1="350" y1="56" x2="366" y2="56" marker-end="url(#a2)"/><line x1="472" y1="56" x2="488" y2="56" marker-end="url(#a2)"/>
+      <line x1="594" y1="56" x2="610" y2="56" marker-end="url(#a2)"/>
+    </g>
+  </svg>
+  <figcaption>Figure 3: Per-frame pipeline. Detection runs at a low threshold (0.1) so that ByteTrack also receives low-confidence boxes.</figcaption>
+  </figure>
+
+  <h3>5.1 Detection: YOLO11n on ONNX Runtime</h3>
+  <p>Frames are <b>letterboxed</b> (scaled while keeping the aspect ratio, then padded only up to the next multiple of 32), so a 16:9 frame becomes 640×384 instead
+    of 640×640: about 40% fewer pixels to process. The model outputs 8,400 candidate boxes (at 640×640) with 80 class scores each. Candidates below the threshold are
+    dropped, then <b>class-aware non-maximum suppression (NMS)</b> removes duplicates: each class's boxes are offset so boxes of different classes never suppress each
+    other. Boxes are then mapped back to original-image coordinates. This NumPy implementation reproduces Ultralytics' own predictions on its reference image exactly
+    (same 5 detections and scores, maximum box difference 0.0001 px).</p>
+
+  <h3>5.2 Tracking: ByteTrack</h3>
+  <p><b>Detection is not tracking.</b> A detector sees each frame on its own; a tracker links detections over time so that each object keeps one identity.
+    ByteTrack was implemented from scratch (about 310 lines) rather than imported, so the algorithm is visible and testable:</p>
+  <ol>
+    <li><b>Predict:</b> a constant-velocity <b>Kalman filter</b> (state: centre x/y, aspect ratio, height, and their velocities) predicts where every track should be.</li>
+    <li><b>First association:</b> high-confidence detections are matched to predicted tracks using IoU cost blended with detection score, solved with the
+      <b>Hungarian algorithm</b> (<code>scipy.optimize.linear_sum_assignment</code>).</li>
+    <li><b>Second association, ByteTrack's key idea:</b> <i>low-confidence</i> detections are matched to the tracks still unmatched. A partly occluded object often
+      scores low; most trackers discard it, but ByteTrack uses it to keep the track alive.</li>
+    <li><b>Lifecycle:</b> new tracks need two consecutive matches before they get an ID (this suppresses one-frame false positives). Unmatched tracks become <i>lost</i>
+      and can be re-identified within <code>track_buffer_seconds</code> (default 1.5 s), after which they are removed.</li>
+    <li><b>Class vote</b> (an addition to ByteTrack): each track accumulates score-weighted class votes, so its label stays stable when the detector wavers between
+      similar classes such as car and truck.</li>
+  </ol>
+
+  <h3>5.3 Analytics engine</h3>
+  <table>
+    <thead><tr><th style="width:20%">Metric</th><th>Definition and robustness measures</th></tr></thead>
+    <tbody>
+      <tr><td>Anchor point</td><td>Bottom-centre of the box (where the object meets the ground) by default, so a crossing is counted where it physically happens; the box centre is an option.</td></tr>
+      <tr><td>Line crossing</td><td>The signed distance of the anchor from the line decides its side. A crossing is counted when the side flips within the segment's extent.
+        A <b>hysteresis band</b> (0.6% of the frame diagonal) and a 0.5 s per-track cooldown stop a box jittering on the line from being counted repeatedly.
+        Direction is "in" when the object moves to the side the on-screen arrow points to.</td></tr>
+      <tr><td>Zones</td><td>Point-in-polygon test on the anchor gives enter and exit events. Dwell time = exit time − entry time. Tracks that vanish inside a zone are
+        closed at their last-seen time, so dwell is not inflated.</td></tr>
+      <tr><td>Direction</td><td>8-way compass heading of the anchor's displacement over the last 0.5 s; "still" if it moved less than 5% of the box diagonal.</td></tr>
+      <tr><td>Stationary</td><td>Flagged when the anchor stays within 25% of the box diagonal for <code>stationary_seconds</code>. Measuring relative to box size works at any distance from the camera.</td></tr>
+      <tr><td>Speed</td><td>Only with calibration: four image points mapped to ground-plane metres define a <b>homography</b>, and positions are projected into metres before speed is computed.
+        Without calibration no km/h figure is shown, because pixel displacement is not a real-world speed.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- =============================== 6. TECH STACK =============================== -->
+<section>
+  <h2>6. Technology choices and rationale</h2>
+  <p>Every choice below was made for a concrete reason: accuracy versus speed, install size, portability across GPUs, or keeping the algorithms visible
+    for learning. Where the implementation departs from the original specification, the reason is stated.</p>
+  <table>
+    <thead><tr><th style="width:15%">Component</th><th style="width:17%">Choice</th><th>Why</th><th style="width:20%">Alternatives considered</th></tr></thead>
+    <tbody>
+      <tr><td>Language</td><td>Python 3.10+</td><td>The standard ecosystem for computer vision (OpenCV, NumPy, SciPy, ONNX Runtime) and the language the spec asks for.</td><td>C++ (faster, slower to build), Rust</td></tr>
+      <tr><td>Detector</td><td>YOLO11n (COCO)</td><td>A modern one-stage detector with the best speed/accuracy balance at nano size: 2.6 M parameters, 6.5 GFLOPs, 39.5 mAP<sub>50-95</sub> on COCO (Ultralytics' published figures). It runs in real time even on a CPU, and the 80 COCO classes cover people, vehicles, two-wheelers and animals out of the box.</td><td>YOLOv8n (older, slightly weaker), YOLO11s (more accurate, ~3× slower), RT-DETR (heavier)</td></tr>
+      <tr><td>Inference runtime</td><td>ONNX Runtime</td><td>Runs the exported model without PyTorch, so the app installs about 630 MB instead of several GB. A single model file runs on CPU, NVIDIA (CUDA) and any Windows GPU (DirectML). Output matches PyTorch exactly.</td><td>PyTorch at runtime (huge install, NVIDIA-only GPU), OpenVINO, TensorRT</td></tr>
+      <tr><td>GPU on Windows</td><td>DirectML</td><td>Works on NVIDIA, AMD and Intel GPUs without CUDA or driver toolkits, so people downloading the app get acceleration automatically, with a CPU fallback.</td><td>CUDA (NVIDIA only, heavy setup)</td></tr>
+      <tr><td>Tracker</td><td>ByteTrack, from scratch</td><td>Strong results on multi-object tracking (MOT) benchmarks while using motion and IoU only, with no extra re-identification network, so it adds about 1 ms per frame. Writing it by hand meets the spec's learning goals (Kalman filtering, data association).</td><td>SORT (loses tracks in occlusion), DeepSORT / BoT-SORT (need a re-ID model)</td></tr>
+      <tr><td>Video I/O</td><td>OpenCV + imageio-ffmpeg</td><td>OpenCV decodes video and handles webcams and RTSP streams. pip builds of OpenCV cannot write browser-playable H.264, so annotated video is piped to the ffmpeg binary that ships with imageio-ffmpeg (no system ffmpeg needed).</td><td>PyAV, system ffmpeg</td></tr>
+      <tr><td>Backend</td><td>FastAPI + Uvicorn</td><td>Async WebSockets for the live webcam, background jobs for long videos, streamed CSV responses, typed validation via Pydantic, and auto-generated API docs.</td><td>Flask (no native WebSockets), Streamlit</td></tr>
+      <tr><td>Dashboard</td><td>JavaScript + Plotly, no build step</td><td><b>Departs from the spec (Streamlit).</b> Streamlit's rerun model cannot stream a browser webcam frame by frame or draw interactive line/zone editors well. A small vanilla JS app does both, and needs no Node toolchain.</td><td>Streamlit (spec), React + Vite</td></tr>
+      <tr><td>Storage</td><td>SQLite</td><td>No setup, a single file, ships with Python, and plenty for per-frame track records; WAL mode allows exports while writing.</td><td>PostgreSQL (needs a server), CSV/Parquet files</td></tr>
+      <tr><td>Config</td><td>Pydantic models</td><td>One validated schema shared by the API, CLI and pipeline; bad input is rejected with clear 422 errors.</td><td>dataclasses + manual checks</td></tr>
+      <tr><td>Distribution</td><td>Local app + launcher</td><td>See the decision record below.</td><td>Render, Vercel</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout"><b>Decision record: why local-first instead of a hosted website</b>
+    The first plan deployed the backend on <b>Render</b>. The free tier gives 0.1 CPU and 512 MB, sleeps when idle and wipes its disk on restart, which would mean about 1–3
+    analysed frames per second and lost history. <b>Vercel</b> was evaluated next: its serverless functions cap request bodies at 4.5 MB by default and each run at 300 s on the
+    free plan, and offer no long-running background workers and no persistent disk, so video jobs and history would need a substantial redesign. Running everything on the user's PC
+    removed all of those limits: with a GPU it runs more than 10× faster than the free cloud tier would, it costs nothing, video stays private, and setup is a single command. The trade-off is that users must install Python.</div>
+</section>
+
+<!-- =============================== 7. PERFORMANCE =============================== -->
+<section>
+  <h2>7. Performance</h2>
+  <p class="muted small">Test machine: laptop with Intel Core i7-14650HX (16 cores), NVIDIA GeForce RTX 5050 Laptop GPU (8 GB) and Intel UHD integrated graphics, running Windows 11.
+    Model: YOLO11n. Test clip: 21.5 s of motorway traffic, 3840×2160 at 25 FPS (538 frames), downscaled to 1280×720 for processing. Inference figures are medians after
+    warm-up.</p>
+
+  <h3>7.1 Model inference latency</h3>
+  <table>
+    <thead><tr><th>Device</th><th class="num">320 px</th><th class="num">416 px</th><th class="num">640 px</th></tr></thead>
+    <tbody>
+      <tr><td>GPU: RTX 5050 via DirectML</td><td class="num">3.1 ms</td><td class="num">3.3 ms</td><td class="num">4.6–5.0 ms</td></tr>
+      <tr><td>CPU: ONNX Runtime, 8 threads</td><td class="num">3.1 ms</td><td class="num">4.4 ms</td><td class="num">10.4 ms (p95 15.2)</td></tr>
+      <tr><td>Integrated GPU (Intel UHD) via DirectML</td><td class="num">—</td><td class="num">—</td><td class="num">47.1 ms</td></tr>
+    </tbody>
+  </table>
+  <p>At small inputs the CPU keeps up with the GPU, because fixed per-call overhead dominates. At 640 px the GPU is about twice as fast as the CPU and much steadier, and it leaves
+    the CPU free for video decoding and encoding, which is why the end-to-end gain below is larger than these figures suggest.</p>
+
+  <h3>7.2 End-to-end throughput</h3>
+  <table>
+    <thead><tr><th>Scenario</th><th class="num">Throughput</th><th class="num">Inference</th><th class="num">Full pipeline / frame</th></tr></thead>
+    <tbody>
+      <tr><td>4K clip, every frame, GPU: decode + analyse + write annotated H.264</td><td class="num"><b>40.7 FPS</b></td><td class="num">6.2 ms</td><td class="num">9.2 ms</td></tr>
+      <tr><td>Live WebSocket path, 640×360 JPEG frames, GPU</td><td class="num"><b>84 FPS</b></td><td class="num">5.1 ms</td><td class="num">7.7 ms</td></tr>
+      <tr><td>4K clip, 15 FPS sampling, CPU, via the API</td><td class="num">31.2 FPS</td><td class="num">10.9 ms</td><td class="num">14.4 ms</td></tr>
+      <tr><td>Detection + tracking + analytics only, CPU, 320 / 416 / 640 px</td><td class="num">235 / 153 / 67 FPS</td><td class="num">—</td><td class="num">4.1 / 6.3 / 13.8 ms</td></tr>
+    </tbody>
+  </table>
+  <p>Everything apart from the model itself (preprocessing, NMS, ByteTrack and the analytics engine) adds only about 3 ms per frame.</p>
+
+  <h3>7.3 Memory and footprint</h3>
+  <table>
+    <tbody>
+      <tr><td style="width:45%">Installed dependencies (virtual environment)</td><td>~630 MB, no PyTorch</td></tr>
+      <tr><td>Model file</td><td>10.8 MB (<code>yolo11n.onnx</code>, dynamic input size)</td></tr>
+      <tr><td>Process memory after the model loads (CPU)</td><td>~160 MB</td></tr>
+      <tr><td>Peak while decoding the 4K clip</td><td>~710 MB (CPU) / ~900 MB (GPU); mostly the video decoder's 4K frame buffers</td></tr>
+    </tbody>
+  </table>
+
+  <h3>7.4 Performance problems found and fixed</h3>
+  <table>
+    <thead><tr><th style="width:24%">Finding</th><th>Evidence</th><th style="width:28%">Fix</th></tr></thead>
+    <tbody>
+      <tr><td>ONNX Runtime's default thread count is erratic on hybrid (P-core/E-core) CPUs</td><td>Default threads: 313–363 ms per frame; 8 threads: 8.6 ms; 1 thread: 37.6 ms</td><td>Choose a thread count that respects the container's CPU quota (cgroup)</td></tr>
+      <tr><td>DirectML may pick the slow integrated GPU on dual-GPU laptops</td><td>Device 0 (RTX): 4.5 ms; device 1 (Intel UHD): 47.1 ms</td><td>Request the high-performance adapter, with fallbacks</td></tr>
+      <tr><td>DirectML slows down about 10× once the input shape changes</td><td>Same model and frame: 4.6 ms normally, 48.8 ms after one run at another shape</td><td>One cached session per input shape (LRU, at most 8)</td></tr>
+      <tr><td>CPU latency jumps about 10× mid-run on Windows "Balanced" power mode</td><td>Chunks alternate between about 8 ms and 110 ms with identical code</td><td>Documented: use "Best performance" for CPU benchmarks; the GPU path is unaffected</td></tr>
+    </tbody>
+  </table>
+  <div class="callout green"><b>Net effect</b>Before the DirectML fixes, the GPU build processed the 4K clip at 12.5 FPS, slower than the CPU. After them it runs at 40.7 FPS
+    with identical counting results (22 unique objects, 3 in / 4 out).</div>
+</section>
+
+<!-- =============================== 8. QUALITY =============================== -->
+<section>
+  <h2>8. Quality and testing</h2>
+  <p>The automated suite (<code>pytest</code>, 12 tests, about 2 s) uses a stand-in detector that finds bright rectangles in synthetic video, so the tests run without the model and give deterministic
+    results.</p>
+  <table>
+    <thead><tr><th style="width:28%">Area</th><th>What is verified</th></tr></thead>
+    <tbody>
+      <tr><td>Detector maths</td><td>IoU values; class-aware NMS keeps overlapping boxes of different classes; letterbox scale and padding for 16:9 frames</td></tr>
+      <tr><td>Tracker</td><td>IDs stay stable over 30 frames; an object hidden for 4 frames gets its original ID back; low-confidence detections keep a track alive (ByteTrack's second association)</td></tr>
+      <tr><td>Analytics</td><td>Crossing direction in/out; a jittering box is counted once; zone enter/exit with exact dwell; zone exit for vanished tracks; stationary fires once; speed is absent without calibration and correct with it (36 km/h synthetic case)</td></tr>
+      <tr><td>API end-to-end</td><td>Upload → queued job → completed summary; annotated MP4 is a valid container; events/tracks/detections/summary CSVs; history list and delete; rejects unsupported files, corrupt video and invalid config (415/400/422)</td></tr>
+      <tr><td>Live WebSocket</td><td>Start → 30 frames → stop; IDs, class names and crossing counts in replies; session saved to history</td></tr>
+    </tbody>
+  </table>
+  <h3>Manual verification</h3>
+  <ul>
+    <li>ONNX detector compared against Ultralytics/PyTorch on the reference image: identical detections.</li>
+    <li>Real 4K traffic clip processed through the CLI, the API on CPU and the API on GPU, with identical counts in all three.</li>
+    <li>HTTP range requests (206) for seeking in the annotated video; Linux wheel availability checked for all dependencies.</li>
+    <li>A fresh copy without a virtual environment, started with <code>start.bat</code>: dependencies installed, the app launched and processed video on the GPU.</li>
+    <li>The main pages (Analyze, Live, History, session report) rendered and visually checked in headless Edge.</li>
+  </ul>
+  <div class="callout amber"><b>Not yet measured</b>Counting accuracy against hand-labelled ground truth, and standard tracking metrics (HOTA, IDF1, ID switches) on a benchmark such as MOT17.
+    The interactive line/zone drawing and a physical webcam have not been tested automatically. These are the first items in the roadmap.</div>
+</section>
+
+<!-- =============================== 9. LIMITATIONS =============================== -->
+<section class="flow">
+  <h2>9. Limitations</h2>
+  <table>
+    <thead><tr><th style="width:22%">Limitation</th><th>Cause and effect</th></tr></thead>
+    <tbody>
+      <tr><td>ID switches</td><td>Long occlusions, look-alike objects, crowds and camera cuts can give one object several IDs. A switch right at a counting line can cause a missed or double count.</td></tr>
+      <tr><td>Small and distant objects</td><td>The nano model at 640 px misses small objects; on the test clip, cars in the far lanes were not detected.</td></tr>
+      <tr><td>Static camera assumed</td><td>Lines and zones are fixed in image coordinates; a panning or shaking camera shifts them relative to the scene.</td></tr>
+      <tr><td>Speed estimates</td><td>Only as good as the four-point calibration, and valid only for objects on the calibrated ground plane.</td></tr>
+      <tr><td>Domain shift</td><td>COCO-pretrained weights are weaker on unusual viewpoints (top-down, fisheye), at night, or on regional vehicle types.</td></tr>
+      <tr><td>Setup requirement</td><td>Users need Python 3.10+; there is no single-file installer yet.</td></tr>
+      <tr><td>Memory on 4K input</td><td>Decoding 4K video peaks at about 0.7–0.9 GB, mostly decoder frame buffers.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- =============================== 10. ROADMAP =============================== -->
+<section>
+  <h2>10. Improvements and roadmap</h2>
+  <table>
+    <thead><tr><th style="width:15%">Area</th><th>Improvement</th><th style="width:11%">Impact</th><th style="width:10%">Effort</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="2"><b>Evaluation</b></td><td>Hand-label 3–5 clips and report counting accuracy (precision/recall of crossings) as part of the test suite</td><td>High</td><td>Low</td></tr>
+      <tr><td>Report HOTA / IDF1 / ID-switch metrics on MOT17 using TrackEval; compare against SORT and BoT-SORT</td><td>High</td><td>Medium</td></tr>
+      <tr><td rowspan="4"><b>Accuracy</b></td><td>Model choice in the UI (YOLO11n/s/m), exported with the existing script</td><td>High</td><td>Low</td></tr>
+      <tr><td>Tiled inference (SAHI) for small, distant objects</td><td>Medium</td><td>Medium</td></tr>
+      <tr><td>Optional re-identification features (BoT-SORT / Deep OC-SORT) and camera-motion compensation to reduce ID switches</td><td>High</td><td>Medium</td></tr>
+      <tr><td>Fine-tune on domain data (night traffic, local vehicle types, top-down views)</td><td>High</td><td>High</td></tr>
+      <tr><td rowspan="4"><b>Performance</b></td><td>FP16 / INT8 quantised models; TensorRT on NVIDIA</td><td>Medium</td><td>Medium</td></tr>
+      <tr><td>Limit decoder threads and read frames at processing resolution, to cut the 4K memory peak</td><td>Medium</td><td>Low</td></tr>
+      <tr><td>Hardware video decoding and a pipelined decode → infer → encode with worker threads</td><td>Medium</td><td>Medium</td></tr>
+      <tr><td>Adaptive frame skipping that keeps live latency under a target</td><td>Low</td><td>Low</td></tr>
+      <tr><td rowspan="6"><b>Features</b></td><td>Speed-calibration tool in the UI (click four points, enter distances)</td><td>Medium</td><td>Low</td></tr>
+      <tr><td>RTSP/CCTV sources and multiple cameras in the web UI, not just the CLI</td><td>High</td><td>Medium</td></tr>
+      <tr><td>Alerts: webhooks, email or sound on zone intrusion or occupancy limits</td><td>High</td><td>Medium</td></tr>
+      <tr><td>Heatmaps of trajectories and dwell; origin–destination matrices between lines</td><td>Medium</td><td>Medium</td></tr>
+      <tr><td>Per-zone class rules (e.g. "people only"), schedules, scheduled PDF reports</td><td>Medium</td><td>Medium</td></tr>
+      <tr><td>Session comparison view and time-of-day aggregation</td><td>Medium</td><td>Low</td></tr>
+      <tr><td rowspan="5"><b>Engineering</b></td><td>GitHub Actions CI running tests on Windows, macOS and Linux</td><td>High</td><td>Low</td></tr>
+      <tr><td>Windows installer / single executable (PyInstaller) so no Python install is needed</td><td>High</td><td>Medium</td></tr>
+      <tr><td>Docker image for headless servers and NVIDIA GPUs</td><td>Medium</td><td>Low</td></tr>
+      <tr><td>AGPL-3.0 licence file; type checking (mypy) and linting (ruff)</td><td>Medium</td><td>Low</td></tr>
+      <tr><td>Browser tests (Playwright) for the line/zone editor and the live view</td><td>Medium</td><td>Medium</td></tr>
+      <tr><td><b>Privacy</b></td><td>Optional face and licence-plate blurring in saved video; automatic retention period for history</td><td>High</td><td>Medium</td></tr>
+    </tbody>
+  </table>
+  <h3>Suggested next three steps</h3>
+  <ol>
+    <li><b>Prove accuracy:</b> label a few clips and publish counting accuracy and tracking metrics. This turns the performance story into an accuracy story too.</li>
+    <li><b>Model selector + SAHI:</b> the most visible gains in detection quality, using infrastructure that already exists.</li>
+    <li><b>CI and an installer:</b> makes the repository credible to reviewers and easy for non-developers to try.</li>
+  </ol>
+</section>
+
+<!-- =============================== APPENDIX =============================== -->
+<section>
+  <h2>Appendix: running, API and data</h2>
+  <h3>Running</h3>
+<pre>git clone https://github.com/Humble-Zen/Object-Detection.git
+cd Object-Detection
+start.bat                       # Windows (./start.sh on macOS/Linux): installs once, opens http://127.0.0.1:8000
+
+.venv\Scripts\python -m odt.cli --source 0 --line 0,0.6,1,0.6           # real-time window, webcam
+.venv\Scripts\python -m odt.cli --source rtsp://camera/stream --record   # CCTV, saved to history
+pip install -r requirements-dev.txt &amp;&amp; pytest                            # development and tests</pre>
+
+  <h3>API</h3>
+  <table>
+    <thead><tr><th style="width:12%">Method</th><th style="width:42%">Path</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td><code>/api/health</code>, <code>/api/meta</code></td><td>Status; classes, default config, limits</td></tr>
+      <tr><td>POST</td><td><code>/api/sessions/video</code></td><td>Multipart <code>file</code> + <code>config</code> JSON → queued job</td></tr>
+      <tr><td>GET</td><td><code>/api/sessions</code>, <code>/api/sessions/{id}</code></td><td>History; status, progress, live stats, summary</td></tr>
+      <tr><td>GET</td><td><code>/api/sessions/{id}/video</code></td><td>Annotated H.264 MP4 (range requests supported)</td></tr>
+      <tr><td>GET</td><td><code>/api/sessions/{id}/export/{kind}.csv</code></td><td>kind = detections, events, tracks, summary</td></tr>
+      <tr><td>POST / DELETE</td><td><code>/api/sessions/{id}/cancel</code>, <code>/api/sessions/{id}</code></td><td>Cancel a job; delete a session and its files</td></tr>
+      <tr><td>WS</td><td><code>/api/ws/live</code></td><td>Start message, then binary JPEG frames; JSON result per frame</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Exported data</h3>
+  <table>
+    <thead><tr><th style="width:18%">Report</th><th>Columns</th></tr></thead>
+    <tbody>
+      <tr><td>detections.csv</td><td>frame_idx, t_seconds, track_id, class_name, confidence, x1, y1, x2, y2</td></tr>
+      <tr><td>events.csv</td><td>t_seconds, frame_idx, type (line_cross, zone_enter, zone_exit, stationary, track_start, track_end), track_id, class_name, ref_id, direction, value</td></tr>
+      <tr><td>tracks.csv</td><td>track_id, class_name, first/last seen, duration, frames, avg confidence, crossings in/out, zone entries</td></tr>
+      <tr><td>summary.csv</td><td>Session metadata, performance, unique objects by class and category, per-line and per-zone breakdowns</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Main configuration options</h3>
+  <p class="small">Per session: <code>conf_threshold</code> (0.35), <code>imgsz</code> (640), <code>classes</code>, <code>lines</code>, <code>zones</code>, <code>anchor</code>
+    (bottom_center), <code>stationary_seconds</code> (5), <code>track_buffer_seconds</code> (1.5), <code>target_fps</code> (15), <code>calibration</code>.
+    Per installation (environment variables): <code>MODEL_PATH</code>, <code>ODT_DEVICE</code> (auto/cpu), <code>ORT_THREADS</code>, <code>DATA_DIR</code>, optional size, length
+    and retention limits.</p>
+
+  <h3>Licence</h3>
+  <p class="small">YOLO11 and its weights are © Ultralytics under AGPL-3.0; distributing them in an open-source repository under a compatible licence satisfies its terms.
+    Commercial closed-source use requires an Ultralytics Enterprise licence.</p>
+</section>
+</body>
+</html>

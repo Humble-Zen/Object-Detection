@@ -140,3 +140,19 @@ tr.clickable:hover td { background: var(--panel-2); }
 .toast.err { border-color: var(--danger); }
 .empty { color: var(--muted); text-align: center; padding: 40px; }
 footer { color: var(--muted); font-size: 12px; text-align: center; padding: 24px; }
+
+/* number plates */
+label.check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+label.check input { accent-color: var(--accent); width: 16px; height: 16px; }
+.plates { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 10px; }
+.plate-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.plate-card.clickable { cursor: pointer; }
+.plate-card.clickable:hover { border-color: var(--accent); }
+.plate-imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.plate-imgs figure { margin: 0; }
+.plate-imgs img { width: 100%; height: 64px; object-fit: contain; background: #000; border-radius: 4px; display: block; }
+.plate-imgs figcaption { color: var(--muted); font-size: 11px; text-align: center; margin-top: 2px; }
+.plate-text { font: 600 20px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 1px; }
+.plate-text.unread { color: var(--muted); font-size: 14px; font-weight: 400; letter-spacing: 0; }
+.plate-search { display: flex; gap: 8px; align-items: center; }
+.plate-search input { flex: 1; max-width: 320px; }

@@ -104,7 +104,7 @@
         </div>
         <div class="panel">
           <h3 style="margin-bottom:8px">Event log</h3>
-          <div class="event-log" id="live-events"><span class="muted small">Line crossings and zone events appear here.</span></div>
+          <div class="event-log" id="live-events"><span class="muted small">Line crossings, zone events and number plates appear here.</span></div>
         </div>
       </aside>
     </div>
@@ -117,6 +117,14 @@
       <p>Every processed video and live session, with its analytics and exports.</p>
       <span class="spacer"></span>
       <button id="history-refresh">Refresh</button>
+    </div>
+    <div class="panel hidden" id="plate-search-panel" style="margin-bottom:16px">
+      <form class="plate-search" id="plate-search-form">
+        <input type="text" id="plate-search" placeholder="Search number plates, e.g. MH12 or 1234" autocomplete="off">
+        <button type="submit">Search plates</button>
+        <span class="muted small" id="plate-search-note"></span>
+      </form>
+      <div class="plates" id="plate-results"></div>
     </div>
     <div class="panel" style="padding:0;overflow-x:auto">
       <table>
@@ -163,6 +171,10 @@
       <div class="panel chart-panel"><h3>Unique objects by class</h3><div class="chart" id="chart-class"></div></div>
       <div class="panel chart-panel"><h3>Objects over time</h3><div class="chart" id="chart-time"></div></div>
       <div class="panel chart-panel"><h3>Line crossings by direction</h3><div class="chart" id="chart-lines"></div></div>
+    </div>
+    <div class="panel hidden" id="session-plates-panel" style="margin-top:16px">
+      <div class="row"><h3>Number plates</h3><span class="spacer"></span><span class="muted small" id="session-plates-note"></span></div>
+      <div class="plates" id="session-plates"></div>
     </div>
   </section>
 

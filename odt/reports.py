@@ -12,6 +12,7 @@ REPORTS = {
     "events": "Line crossings, zone entries/exits, stationary alerts, track start/end",
     "tracks": "One row per track: class, first/last seen, duration, crossings",
     "summary": "Session totals and per-class counts",
+    "plates": "Number plates: one row per vehicle, with the reading, confidence and votes",
 }
 
 
@@ -96,7 +97,19 @@ def summary_csv(db: Storage, sid: str) -> Iterator[str]:
         rows.append([f"zone:{z['name']}", "avg_dwell_s", z.get("avg_dwell_s")])
         rows += [[f"zone:{z['name']}", f"entries:{k}", v] for k, v in z["entries"].items()]
         rows += [[f"zone:{z['name']}", f"exits:{k}", v] for k, v in z["exits"].items()]
+    rows += [["plates", k, v] for k, v in (summ.get("plates") or {}).items()]
     return _csv_rows(["section", "metric", "value"], rows)
 
 
-GENERATORS = {"detections": detections_csv, "events": events_csv, "tracks": tracks_csv, "summary": summary_csv}
+def plates_csv(db: Storage, sid: str) -> Iterator[str]:
+    header = ["track_id", "class_name", "plate", "confidence", "reads", "agreeing", "lines",
+              "first_seen_s", "last_seen_s", "best_frame_s", "other_readings", "image", "image_enhanced"]
+    rows = ([p["track_id"], p["class_name"], p["text"], p["confidence"], p["reads"], p["agreeing"], p["lines"],
+             p["first_t"], p["last_t"], p["best_t"],
+             "; ".join(f"{k} x{v}" for k, v in p["candidates"].items() if k != p["text"]),
+             p["image"], p["image_enhanced"]] for p in db.list_plates(sid))
+    return _csv_rows(header, rows)
+
+
+GENERATORS = {"detections": detections_csv, "events": events_csv, "tracks": tracks_csv, "summary": summary_csv,
+              "plates": plates_csv}

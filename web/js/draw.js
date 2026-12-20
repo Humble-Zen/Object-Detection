@@ -174,7 +174,7 @@ export class GeometryEditor {
 }
 
 /** Draws server results (boxes in frame pixels) scaled onto an overlay canvas. */
-export function drawDetections(canvas, objects, frameW, frameH, showTrails = true) {
+export function drawDetections(canvas, objects, frameW, frameH, showTrails = true, plates = []) {
   const { w, h, dpr } = fitCanvas(canvas);
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, w, h);
@@ -195,5 +195,12 @@ export function drawDetections(canvas, objects, frameW, frameH, showTrails = tru
     else if (o.speed != null) txt += ` · ${Math.round(o.speed)} km/h`;
     else if (o.dir && o.dir !== "still") txt += ` · ${o.dir}`;
     label(ctx, txt, x1 * sx, y1 * sy - 2 * dpr, col, dpr);
+    if (o.plate) label(ctx, o.plate, x1 * sx, y2 * sy + 18 * dpr, "#ffffff", dpr);
+  }
+  for (const p of plates) { // close-up mode: plates tracked on their own
+    const [x1, y1, x2, y2] = p.box;
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5 * dpr;
+    ctx.strokeRect(x1 * sx, y1 * sy, (x2 - x1) * sx, (y2 - y1) * sy);
+    if (p.text) label(ctx, p.text, x1 * sx, y1 * sy - 2 * dpr, "#ffffff", dpr);
   }
 }

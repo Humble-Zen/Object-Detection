@@ -23,10 +23,31 @@ def _label(img, text, org, color, scale=0.5):
     cv2.putText(img, text, (x + 2, y - base), cv2.FONT_HERSHEY_SIMPLEX, scale, (20, 20, 20), 1, cv2.LINE_AA)
 
 
+def _blur_box(img: np.ndarray, box: np.ndarray) -> None:
+    """Pixelate a plate (with a margin) so it cannot be read."""
+    h, w = img.shape[:2]
+    x1, y1, x2, y2 = box
+    pw, ph = (x2 - x1) * 0.15, (y2 - y1) * 0.25
+    x1, y1 = int(max(0, x1 - pw)), int(max(0, y1 - ph))
+    x2, y2 = int(min(w, x2 + pw)), int(min(h, y2 + ph))
+    if x2 - x1 < 2 or y2 - y1 < 2:
+        return
+    small = cv2.resize(img[y1:y2, x1:x2], (6, 2), interpolation=cv2.INTER_AREA)
+    img[y1:y2, x1:x2] = cv2.resize(small, (x2 - x1, y2 - y1), interpolation=cv2.INTER_LINEAR)
+
+
 def annotate(frame: np.ndarray, objects: list[TrackedObject], engine: AnalyticsEngine,
-             fps: float | None = None, latency_ms: float | None = None) -> np.ndarray:
+             fps: float | None = None, latency_ms: float | None = None, plates=None,
+             t: float | None = None, blur_plates: bool = False) -> np.ndarray:
     img = frame
     scale = max(0.4, min(img.shape[1] / 1280, 1.2)) * 0.55
+
+    # number plates: blur first, so nothing is drawn over a blurred area
+    overlays = plates.overlays(objects, t) if plates is not None and t is not None else []
+    if blur_plates:
+        for box, *_ in overlays:
+            if box is not None:
+                _blur_box(img, box)
 
     # zones (semi-transparent)
     if engine.zones:
@@ -69,6 +90,16 @@ def annotate(frame: np.ndarray, objects: list[TrackedObject], engine: AnalyticsE
         elif info and info.speed_kmh is not None:
             extra = f" {info.speed_kmh:.0f}km/h"
         _label(img, f"#{o.track_id} {name} {o.confidence:.2f}{extra}", (x1, y1 - 2), color, scale)
+
+    if not blur_plates:  # plate boxes and readings (hidden when plates are blurred)
+        for box, text, conf, vehicle in overlays:
+            if box is not None:
+                cv2.rectangle(img, tuple(box[:2].astype(int)), tuple(box[2:].astype(int)), (255, 255, 255), 1, cv2.LINE_AA)
+            if text:
+                at = (vehicle[0], vehicle[3] + 2 + 22 * scale) if vehicle is not None else \
+                    (box[0], box[1] - 2) if box is not None else None
+                if at is not None:
+                    _label(img, f"{text} {conf:.2f}", at, (255, 255, 255), scale)
 
     if fps is not None:
         txt = f"{fps:5.1f} FPS" + (f" | {latency_ms:.0f} ms" if latency_ms is not None else "")

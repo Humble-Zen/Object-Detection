@@ -49,6 +49,36 @@ the algorithm is visible. NMS, letterboxing and IoU are in [odt/detector.py](odt
 - **Speed (km/h):** reported **only** when a camera calibration is supplied (see below). Pixel displacement alone is
   not a real-world speed, because of perspective and distance to the camera.
 
+### Number plates (ANPR)
+
+Tick **Read number plates** before processing. For every car, motorcycle, bus and truck the app:
+
+1. finds the plate (a YOLOv9 plate detector) in the **full-resolution** frame, even when the video is analysed at
+   1280 px;
+2. reads it with a fast-plate-ocr model, decoded with **Indian plate rules**: valid state code, district number,
+   series letters (never I or O) and a number, plus the BH series. Because the model gives a probability for every
+   character position, a misread such as `MHI2A8...` becomes `MH12AB...`. Two-line plates are also read row by row;
+3. reads the same vehicle in several frames, keeps the **sharpest, largest shot**, and votes the readings character
+   by character. A vehicle is re-read only when it has come closer, so the cost stays low;
+4. stores the **original crop and an enhanced copy** (upscaled, denoised, local contrast, mild sharpening) under
+   `data/plates/<session>/`, with the reading, confidence and alternative readings. The same plate seen on two
+   tracks a few seconds apart is merged into one record.
+
+Plates appear in the session report (click one to jump to it in the video), in `plates.csv`, as `plate` events,
+and in a search box on the History page that searches every session. **Camera view** chooses where plates are
+searched: on detected vehicles (road and wide views), or on the whole frame with plates tracked on their own
+(close-up gate or parking cameras, where the vehicle fills the frame and is often not detected as one).
+**Blur plates** pixelates them in the annotated video.
+
+What to expect: plate characters need to be about 15–20 px tall, which means a camera within roughly 3–15 m of the
+lane, zoomed in, with a fast shutter. Enhancement only uses classical filters: it makes plates easier for people to
+read but cannot recover characters the camera never captured (unlike AI super-resolution, it cannot invent them
+either). On 25 labelled Indian plate photos, single-image reading got 60% of plates exactly right and 87% of
+characters; most failures are hand-painted, blurred or tiny plates, and the model sometimes drops the last digit of
+widely spaced plates. Fine-tuning the OCR model on Indian plates is the main way to improve this. Plate numbers are
+personal data under India's DPDP Act 2023: record only with a lawful purpose, tell people, keep plates no longer
+than needed, and delete sessions you no longer need.
+
 ## Quick start
 
 You need **Python 3.10 or newer** ([python.org](https://www.python.org/downloads/); on Windows tick *Add python.exe to
@@ -58,7 +88,8 @@ PATH*). Then download this repository (**Code → Download ZIP**, or `git clone`
 |---|---|
 | double-click **`start.bat`** | `./start.sh` |
 
-The first run creates a virtual environment and installs the dependencies (a few minutes, about 300 MB, no PyTorch).
+The first run creates a virtual environment and installs the dependencies (a few minutes; about 630 MB on disk,
+no PyTorch).
 After that it starts in seconds and opens **http://127.0.0.1:8000** in your browser. Close the window or press
 `Ctrl+C` to stop. Options: `start.bat --port 9000`, `start.bat --no-browser`.
 
@@ -92,6 +123,7 @@ python -m odt.cli --source 0                                            # webcam
 python -m odt.cli --source traffic.mp4 --line 0,0.6,1,0.6 --save out.mp4
 python -m odt.cli --source traffic.mp4 --zone "0.1,0.5;0.5,0.5;0.5,0.9;0.1,0.9" --record   # --record: add to web history
 python -m odt.cli --source rtsp://user:pass@camera-ip/stream
+python -m odt.cli --source gate.mp4 --plates --plate-source frame --record   # read number plates
 ```
 
 Coordinates are normalised (0–1, origin top-left), so the same line works at any resolution.
@@ -106,6 +138,7 @@ Coordinates are normalised (0–1, origin top-left), so the same line works at a
 | `DATA_DIR` | `./data` | Session history (SQLite) and annotated videos |
 | `MAX_UPLOAD_MB` / `MAX_VIDEO_SECONDS` / `MAX_LIVE_SECONDS` | `0` (no limit) | Optional limits |
 | `KEEP_SESSIONS` | `0` (keep all) | Delete the oldest sessions beyond this number |
+| `PLATE_DETECTOR_PATH` / `PLATE_OCR_PATH` | `models/yolo-v9-s-608-…onnx` / `models/cct_xs_v2_global.onnx` | Plate models (the OCR config is the `.json` next to it) |
 
 Your history lives in `data/`; delete that folder to start fresh.
 
@@ -122,8 +155,9 @@ python scripts/export_model.py --model yolo11s.pt   # export a bigger model to O
 ```
 
 The tests cover NMS, letterboxing, tracker ID persistence through occlusion, low-score association, line-crossing
-direction and jitter, zones, dwell time, stationary detection, speed calibration, and the full API (upload → job →
-video/CSV, live WebSocket) using a stand-in detector.
+direction and jitter, zones, dwell time, stationary detection, speed calibration, Indian plate decoding (look-alike
+characters, two-line and BH plates), reading votes, duplicate merging, both plate camera modes, and the full API
+(upload → job → video/CSV/plates, live WebSocket) using stand-in models.
 
 ## API
 
@@ -134,7 +168,9 @@ video/CSV, live WebSocket) using a stand-in detector.
 | POST | `/api/sessions/video` | Multipart `file` + `config` (JSON) → queued job |
 | GET | `/api/sessions` · `/api/sessions/{id}` | History, status, progress, live stats, summary |
 | GET | `/api/sessions/{id}/video` | Annotated H.264 MP4 (`?download=true`) |
-| GET | `/api/sessions/{id}/export/{detections,events,tracks,summary}.csv` | Reports |
+| GET | `/api/sessions/{id}/export/{detections,events,tracks,summary,plates}.csv` | Reports |
+| GET | `/api/sessions/{id}/plates` · `/api/sessions/{id}/plates/{track}/image?enhanced=true` | Plate readings and images |
+| GET | `/api/plates?q=MH12` | Search plates across all sessions |
 | POST | `/api/sessions/{id}/cancel` · DELETE `/api/sessions/{id}` | |
 | WS | `/api/ws/live` | Send `{"type":"start","width","height","config"}`, then JPEG frames as binary messages; each reply has tracks, events and stats |
 
@@ -167,6 +203,9 @@ On the CPU the same clip runs at about 31 FPS. On Windows laptops, set the power
 mode, Windows can park the work on efficiency cores and latency jumps about 10× mid-run. The GPU path doesn't have
 this problem.
 
+Reading number plates costs about 15–20 ms per plate read on the GPU. On the 4K clip above it lowered the speed from
+about 43 to 29 FPS; close-up mode runs the plate detector on every frame and is slower (about 35 FPS on a 1080p clip).
+
 ## Known limitations
 
 - **ID switches.** Long occlusions, look-alike objects, crowds and camera cuts can give one object several IDs. A
@@ -178,13 +217,17 @@ this problem.
   ground plane.
 - **Hardware-dependent speed.** On an older CPU without a usable GPU, lower the input size (416 or 320 px) or the
   analysed frames per second.
+- **Number plates** are read reliably only when they are large and sharp in the frame (see above); expect misses on
+  dirty, hand-painted, decorated or two-line plates.
 
 ## Project structure
 
 ```
 odt/
   config.py      configuration models (pydantic), COCO classes, env settings
-  detector.py    ONNX Runtime YOLO + Ultralytics backend, letterbox, NMS
+  detector.py    ONNX Runtime YOLO + Ultralytics backend, letterbox, NMS, device selection
+  plates.py      plate detector + OCR models, Indian plate decoding, two-line plates, enhancement
+  anpr.py        per-track plate reading: best shot, voting, merging, close-up mode
   tracker.py     ByteTrack: Kalman filter, two-stage association
   analytics.py   lines, zones, dwell, direction, stationary, speed, time series
   annotator.py   drawing boxes, IDs, trails, lines, zones
@@ -207,3 +250,6 @@ tests/           pytest suite
 YOLO11 and its weights are © Ultralytics under **AGPL-3.0**, so a project that distributes them should be AGPL-3.0
 licensed too, which an open GitHub repository satisfies. Commercial closed-source use needs an Ultralytics Enterprise
 licence.
+
+The number-plate models come from [open-image-models](https://github.com/ankandrew/open-image-models) (plate
+detector) and [fast-plate-ocr](https://github.com/ankandrew/fast-plate-ocr) (OCR), both MIT-licensed.

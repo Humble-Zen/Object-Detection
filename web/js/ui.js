@@ -51,7 +51,20 @@ export function buildSettings(container, meta, mode) {
     <label class="field"><span>Flag objects stationary for (seconds)</span>
       <input type="number" min="1" max="600" step="1" value="${meta.default_config.stationary_seconds}" data-k="stationary"></label>
     <label class="field"><span>Point used for counting</span>
-      <select data-k="anchor"><option value="bottom_center">Bottom-centre of box (ground contact)</option><option value="center">Centre of box</option></select></label>`;
+      <select data-k="anchor"><option value="bottom_center">Bottom-centre of box (ground contact)</option><option value="center">Centre of box</option></select></label>
+    ${meta.plates_available ? `
+    <h3>Number plates</h3>
+    <label class="check"><input type="checkbox" data-k="plates"> Read number plates</label>
+    <div class="stack" data-plate-opts hidden>
+      <label class="field"><span>Camera view</span>
+        <select data-k="plate_source"><option value="vehicles">Road or wide view · plates on detected vehicles</option>
+          <option value="frame">Close-up gate or parking camera · whole frame</option></select></label>
+      <label class="field"><span>Plate format</span>
+        <select data-k="plate_region"><option value="IN">India (uses Indian plate rules)</option><option value="ANY">Other countries</option></select></label>
+      <label class="check"><input type="checkbox" data-k="blur_plates"> Blur plates in the annotated video</label>
+      <p class="muted small">Plates are read on cars, motorcycles, buses and trucks near the camera: characters need to be
+        about 15&nbsp;px tall${live ? ", so use the 960 px frame width" : ""}. Plate numbers are personal data: keep only what you need.</p>
+    </div>` : ""}`;
 
   const chip = (n) => {
     const id = names.indexOf(n);
@@ -69,6 +82,9 @@ export function buildSettings(container, meta, mode) {
   COMMON.filter((n) => names.includes(n)).forEach((n) => $("[data-chips=common]", container).appendChild(chip(n)));
   names.forEach((n) => $("[data-chips=all]", container).appendChild(chip(n)));
 
+  const plates = $("[data-k=plates]", container);
+  if (plates) plates.onchange = () => ($("[data-plate-opts]", container).hidden = !plates.checked);
+
   const conf = $("[data-k=conf]", container), out = $("[data-out=conf]", container);
   const sync = () => (out.textContent = Number(conf.value).toFixed(2));
   conf.oninput = sync; sync();
@@ -84,11 +100,39 @@ export function buildSettings(container, meta, mode) {
       };
       const tf = $("[data-k=target_fps]", container);
       if (tf) cfg.target_fps = Number(tf.value);
+      if (plates?.checked) {
+        cfg.plates = true;
+        cfg.plate_region = $("[data-k=plate_region]", container).value;
+        cfg.plate_source = $("[data-k=plate_source]", container).value;
+        cfg.blur_plates = $("[data-k=blur_plates]", container).checked;
+      }
       return cfg;
     },
     get liveWidth() { return Number($("[data-k=live_width]", container)?.value || 640); },
     setDisabled(d) { container.querySelectorAll("input,select").forEach((i) => (i.disabled = d)); container.style.opacity = d ? 0.6 : 1; },
   };
+}
+
+// ------------------------------------------------------------------ number plates
+// Cards with the stored plate image, its enhanced version and the reading.
+// opts.showSession: label each card with its session (search results).
+export function renderPlates(el, plates, imageUrl, opts = {}) {
+  if (!plates.length) { el.innerHTML = `<p class="empty">${esc(opts.empty || "No plates")}</p>`; return; }
+  el.innerHTML = plates.map((p) => {
+    const others = Object.entries(p.candidates || {}).filter(([t]) => t !== p.text).map(([t, n]) => `${t} ×${n}`);
+    const img = (enh) => imageUrl(p, enh);
+    return `<div class="plate-card${opts.clickable ? " clickable" : ""}" data-session="${esc(p.session_id)}" data-t="${p.best_t}">
+      <div class="plate-imgs">
+        <figure><img loading="lazy" src="${img(false)}" alt="Plate as captured"><figcaption>as captured</figcaption></figure>
+        <figure><img loading="lazy" src="${img(true)}" alt="Plate enhanced"><figcaption>enhanced</figcaption></figure>
+      </div>
+      <div class="plate-text${p.text ? "" : " unread"}">${p.text ? esc(p.text) : "Not readable"}</div>
+      <div class="muted small">#${p.track_id} ${esc(p.class_name)} · at ${fmt(p.best_t, 1)} s${p.text ? ` · confidence ${Math.round(p.confidence * 100)}%` : ""}</div>
+      <div class="muted small">${p.reads ? `${p.agreeing} of ${p.reads} readings agree` : "no confident reading"}${p.lines === 2 ? " · two-line plate" : ""}</div>
+      ${others.length ? `<div class="muted small">Also read as ${esc(others.join(", "))}</div>` : ""}
+      ${opts.showSession ? `<div class="small">${esc(p.source_name)} · ${new Date(p.created_at * 1000).toLocaleString()}</div>` : ""}
+    </div>`;
+  }).join("");
 }
 
 // ------------------------------------------------------------------ geometry toolbar + list
@@ -158,6 +202,7 @@ export function renderKpis(el, s, perf, opts = {}) {
     ["Processing", perf ? `${fmt(perf.fps, 1)} FPS` : "—", perf ? `inference ${fmt(perf.inference_ms ?? perf.avg_inference_ms, 0)} ms` : ""],
   ];
   if (s.avg_speed_kmh != null) tiles.push(["Avg speed", `${fmt(s.avg_speed_kmh, 1)} km/h`, "calibrated"]);
+  if (s.plates) tiles.push(["Number plates", fmt(s.plates.plates_read), `read · ${fmt(s.plates.plates_seen)} plates found`]);
   if (opts.extra) tiles.push(...opts.extra);
   el.innerHTML = tiles.map(([l, v, sub]) => `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${sub || "&nbsp;"}</div></div>`).join("");
 }

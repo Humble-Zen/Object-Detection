@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from ..config import PipelineConfig, Settings
-from ..session import SessionRecorder
+from ..session import SessionRecorder, delete_plate_images
 from ..storage import Storage
 
 log = logging.getLogger("odt.jobs")
@@ -63,10 +63,11 @@ class VideoWriter:
 
 
 class JobManager:
-    def __init__(self, settings: Settings, storage: Storage, get_detector):
+    def __init__(self, settings: Settings, storage: Storage, get_detector, get_plate_reader=None):
         self.settings = settings
         self.storage = storage
         self.get_detector = get_detector
+        self.get_plate_reader = get_plate_reader
         self.queue: "queue.Queue[str]" = queue.Queue()
         self.live: dict[str, dict] = {}      # session id -> live stats while processing
         self.cancelled: set[str] = set()
@@ -135,7 +136,9 @@ class JobManager:
         total = min(info["frames"], max_frames) if info["frames"] > 0 else 0
 
         detector = self.get_detector()
-        rec = SessionRecorder(self.storage, sid, detector, cfg, (w, h), eff_fps)
+        plate_reader = self.get_plate_reader() if cfg.plates and self.get_plate_reader else None
+        rec = SessionRecorder(self.storage, sid, detector, cfg, (w, h), eff_fps,
+                              plate_reader=plate_reader, data_dir=self.settings.data_dir)
         out_path = self.videos_dir / f"{sid}.mp4"
         self.storage.update_session(sid, status="processing", width=w, height=h, fps=round(eff_fps, 3),
                                     model=getattr(detector, "model_name", ""))
@@ -157,10 +160,13 @@ class JobManager:
                 idx += 1
                 if idx >= max_frames:
                     break
+                hires = None
                 if frame.shape[1] != w or frame.shape[0] != h:
+                    # Plates need every pixel: keep the full-resolution frame for plate crops.
+                    hires = frame if cfg.plates else None
                     frame = cv2.resize(frame, (w, h), interpolation=cv2.INTER_AREA)
                 t = idx / src_fps
-                res = rec.process(frame, t)
+                res = rec.process(frame, t, hires)
                 writer.write(rec.pipeline.annotate(frame, res))
                 now = time.monotonic()
                 if now - last_update > 1.0:
@@ -197,6 +203,7 @@ class JobManager:
 
     def delete(self, sid: str) -> None:
         (self.videos_dir / f"{sid}.mp4").unlink(missing_ok=True)
+        delete_plate_images(self.settings.data_dir, sid)
         self._cleanup_upload(sid)
         self.storage.delete_session(sid)
 

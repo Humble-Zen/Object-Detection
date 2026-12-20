@@ -25,8 +25,9 @@ from pydantic import ValidationError
 from .. import __version__
 from ..config import CATEGORY_GROUPS, DEFAULT_CLASSES, PipelineConfig, Settings
 from ..detector import load_detector
+from ..plates import load_plate_reader
 from ..reports import GENERATORS, REPORTS
-from ..session import SessionRecorder, new_session_id
+from ..session import SessionRecorder, new_session_id, plates_dir
 from ..storage import Storage
 from .jobs import JobManager, probe_video, save_upload_stream
 
@@ -35,13 +36,13 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(
 
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
 VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".mpg", ".mpeg"}
-LIVE_EVENT_TYPES = {"line_cross", "zone_enter", "zone_exit", "stationary"}
+LIVE_EVENT_TYPES = {"line_cross", "zone_enter", "zone_exit", "stationary", "plate"}
 MAX_LIVE_WIDTH = 1280
 
 
-def create_app(settings: Optional[Settings] = None, detector=None) -> FastAPI:
+def create_app(settings: Optional[Settings] = None, detector=None, plate_reader=None) -> FastAPI:
     settings = settings or Settings.from_env()
-    state: dict = {"detector": detector, "live": set()}
+    state: dict = {"detector": detector, "plates": plate_reader, "live": set()}
     lock = threading.Lock()
 
     def get_detector():
@@ -51,8 +52,30 @@ def create_app(settings: Optional[Settings] = None, detector=None) -> FastAPI:
                 state["detector"] = load_detector(settings.model_path, threads=settings.ort_threads)
             return state["detector"]
 
+    plate_lock = threading.Lock()
+
+    def plates_available() -> bool:
+        if state["plates"] is not None:
+            return True
+        paths = (settings.plate_detector_path, settings.plate_ocr_path)
+        return all(p is not None and Path(p).exists() for p in paths) and \
+            Path(settings.plate_ocr_path).with_suffix(".json").exists()
+
+    def get_plate_reader():
+        """Plate models load on first use: most sessions never need them."""
+        with plate_lock:
+            if state["plates"] is None:
+                log.info("loading plate models %s, %s", settings.plate_detector_path, settings.plate_ocr_path)
+                state["plates"] = load_plate_reader(settings.plate_detector_path, settings.plate_ocr_path,
+                                                    threads=settings.ort_threads)
+            return state["plates"]
+
+    def check_plates(cfg: PipelineConfig) -> None:
+        if cfg.plates and not plates_available():
+            raise HTTPException(422, "Number-plate reading needs the plate models in the models folder")
+
     storage = Storage(settings.data_dir / "odt.sqlite3")
-    jobs = JobManager(settings, storage, get_detector)
+    jobs = JobManager(settings, storage, get_detector, get_plate_reader)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -95,6 +118,7 @@ def create_app(settings: Optional[Settings] = None, detector=None) -> FastAPI:
                        "max_live_seconds": settings.max_live_seconds, "max_live_sessions": settings.max_live_sessions},
             "reports": REPORTS,
             "queue_length": jobs.queue.qsize(),
+            "plates_available": plates_available(),
         }
 
     # ------------------------------------------------------------------ sessions
@@ -104,6 +128,7 @@ def create_app(settings: Optional[Settings] = None, detector=None) -> FastAPI:
             cfg = PipelineConfig.model_validate_json(config or "{}")
         except ValidationError as e:
             raise HTTPException(422, e.errors(include_url=False, include_context=False))
+        check_plates(cfg)
         ext = Path(file.filename or "").suffix.lower()
         if ext not in VIDEO_EXTS:
             raise HTTPException(415, f"Unsupported file type '{ext}'. Use one of: {', '.join(sorted(VIDEO_EXTS))}")
@@ -131,7 +156,8 @@ def create_app(settings: Optional[Settings] = None, detector=None) -> FastAPI:
         s["live"] = jobs.live.get(sid)
         s["queue_position"] = jobs.queue_position(sid)
         s["has_video"] = bool(s.get("video_path")) and Path(s["video_path"]).exists()
-        s["counts"] = {"detections": storage.count("track_records", sid), "events": storage.count("events", sid)}
+        s["counts"] = {"detections": storage.count("track_records", sid), "events": storage.count("events", sid),
+                       "plates": storage.count("plates", sid)}
         return s
 
     @app.post("/api/sessions/{sid}/cancel")
@@ -167,6 +193,27 @@ def create_app(settings: Optional[Settings] = None, detector=None) -> FastAPI:
         return StreamingResponse(GENERATORS[kind](storage, sid), media_type="text/csv",
                                  headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
+    # ------------------------------------------------------------------ number plates
+    @app.get("/api/sessions/{sid}/plates")
+    def session_plates(sid: str):
+        session_or_404(sid)
+        return storage.list_plates(sid)
+
+    @app.get("/api/sessions/{sid}/plates/{track_id}/image")
+    def plate_image(sid: str, track_id: int, enhanced: bool = False):
+        plate = storage.get_plate(sid, track_id)
+        name = plate and plate["image_enhanced" if enhanced else "image"]
+        path = plates_dir(settings.data_dir, sid) / name if name else None
+        if not path or not path.exists():
+            raise HTTPException(404, "No image for this plate")
+        return FileResponse(path, media_type="image/jpeg")
+
+    @app.get("/api/plates")
+    def search_plates(q: str = "", limit: int = 200):
+        if not any(c.isalnum() for c in q):
+            raise HTTPException(400, "Enter part of a plate number")
+        return storage.search_plates(q, limit=min(limit, 1000))
+
     # ------------------------------------------------------------------ live webcam
     @app.websocket("/api/ws/live")
     async def live(ws: WebSocket):
@@ -179,6 +226,11 @@ def create_app(settings: Optional[Settings] = None, detector=None) -> FastAPI:
             start = json.loads(await ws.receive_text())
             cfg = PipelineConfig(**(start.get("config") or {}))
             w, h = int(start["width"]), int(start["height"])
+            check_plates(cfg)
+        except HTTPException as e:
+            await ws.send_json({"type": "error", "message": e.detail})
+            await ws.close()
+            return
         except (ValidationError, KeyError, ValueError, TypeError) as e:
             await ws.send_json({"type": "error", "message": f"Invalid start message: {e}"})
             await ws.close()
@@ -187,10 +239,12 @@ def create_app(settings: Optional[Settings] = None, detector=None) -> FastAPI:
         sid = new_session_id()
         state["live"].add(sid)
         detector = await asyncio.to_thread(get_detector)
+        plate_reader = await asyncio.to_thread(get_plate_reader) if cfg.plates else None
         storage.create_session(sid, "webcam", start.get("name") or "Webcam", cfg.model_dump(), status="live",
                                model=getattr(detector, "model_name", ""))
         storage.update_session(sid, width=w, height=h)
-        rec = SessionRecorder(storage, sid, detector, cfg, (w, h), fps=10.0)
+        rec = SessionRecorder(storage, sid, detector, cfg, (w, h), fps=10.0, plate_reader=plate_reader,
+                              data_dir=settings.data_dir)
         await ws.send_json({"type": "started", "session_id": sid, "max_seconds": settings.max_live_seconds})
         t0 = time.monotonic()
         reason = "stopped"
@@ -257,9 +311,15 @@ def _live_payload(rec: SessionRecorder, res) -> dict:
             "conf": round(o.confidence, 3), "box": [round(float(v), 1) for v in o.xyxy], "trail": trail,
             "dir": info.direction if info else "", "still": bool(info and info.stationary),
             "speed": info.speed_kmh if info else None,
+            "plate": rec.pipeline.plates.current(o.track_id)[0] if rec.pipeline.plates and not eng.cfg.blur_plates else "",
         })
+    plates = []
+    if rec.pipeline.plates and not eng.cfg.blur_plates:  # close-up mode: plates tracked on their own
+        plates = [{"box": [round(float(v), 1) for v in box], "text": text}
+                  for box, text, _, vehicle in rec.pipeline.plates.overlays(res.objects, res.t)
+                  if vehicle is None and box is not None]
     return {
-        "type": "result", "frame": res.frame_idx, "t": round(res.t, 2), "objects": objs,
+        "type": "result", "frame": res.frame_idx, "t": round(res.t, 2), "objects": objs, "plates": plates,
         "events": [e.to_dict() for e in res.events if e.type in LIVE_EVENT_TYPES],
         "stats": rec.live_stats(),
     }

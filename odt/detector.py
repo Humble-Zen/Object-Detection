@@ -11,7 +11,6 @@ import ast
 import os
 import threading
 import time
-from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Optional, Protocol
@@ -128,58 +127,84 @@ def default_threads() -> int:
     return max(1, min(8, cpus // 2 if cpus > 4 else cpus))
 
 
+# onnxruntime-directml (seen with 1.24) crashes a running DirectML session with an access
+# violation when another DirectML session in the same process is destroyed. DirectML
+# sessions are therefore kept alive for the life of the process.
+_DML_KEEPALIVE: list = []
+
+
+def create_session(model_path: str | Path, probe, threads: int = 0,
+                   providers: Optional[list] = None):
+    """Open an ONNX Runtime session on the best available device.
+
+    Tries the GPU first when this onnxruntime build has one: CUDA (onnxruntime-gpu) or
+    DirectML (onnxruntime-directml: any DirectX 12 GPU on Windows), then the CPU.
+    ``ODT_DEVICE=cpu`` forces the CPU. ``probe(session)`` must return an input feed: it
+    is run once, because GPU initialisation errors only surface on the first run.
+
+    Returns ``(session, new_session)``, where ``new_session()`` opens another session
+    with the same device and options.
+    """
+    import onnxruntime as ort
+
+    threads = threads if threads > 0 else default_threads()
+    cpu = "CPUExecutionProvider"
+    if providers is not None:
+        candidates = [providers]
+    else:
+        available = ort.get_available_providers()
+        gpu = os.getenv("ODT_DEVICE", "auto").lower() != "cpu"
+        candidates = []
+        if gpu and "CUDAExecutionProvider" in available:
+            candidates.append(["CUDAExecutionProvider", cpu])
+        if gpu and "DmlExecutionProvider" in available:
+            # Laptops often have an integrated GPU too, and "device 0" may be either one
+            # (about 10x slower on the iGPU here). Ask DirectML for the high-performance GPU.
+            candidates.append([("DmlExecutionProvider", {"performance_preference": "high_performance"}), cpu])
+            candidates.append(["DmlExecutionProvider", cpu])  # older builds without that option
+        candidates.append([cpu])
+    last_error: Exception | None = None
+    for cand in candidates:
+        names = [p[0] if isinstance(p, tuple) else p for p in cand]
+        opts = ort.SessionOptions()
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        opts.intra_op_num_threads, opts.inter_op_num_threads = threads, 1
+        if "DmlExecutionProvider" in names:  # required settings for DirectML
+            opts.enable_mem_pattern = False
+            opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        dml = "DmlExecutionProvider" in names
+
+        def new_session(c=cand, o=opts, dml=dml):
+            sess = ort.InferenceSession(str(model_path), sess_options=o, providers=c)
+            if dml:
+                _DML_KEEPALIVE.append(sess)
+            return sess
+
+        try:
+            session = new_session()
+            session.run(None, probe(session))
+            return session, new_session
+        except Exception as e:  # noqa: BLE001 - try the next option, ending with the CPU
+            last_error = e
+    raise RuntimeError(f"Could not load {model_path}: {last_error}")
+
+
 class OnnxYoloDetector:
     """YOLOv8/YOLO11 ONNX model (output shape ``(1, 4 + num_classes, N)``)."""
 
     def __init__(self, model_path: str | Path, threads: int = 0, providers: Optional[list[str]] = None):
-        import onnxruntime as ort
-
-        so = ort.SessionOptions()
-        so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         self.threads = threads if threads > 0 else default_threads()
-        so.intra_op_num_threads = self.threads
-        so.inter_op_num_threads = 1
-        cpu = "CPUExecutionProvider"
-        if providers is not None:
-            candidates = [providers]
-        else:
-            # GPU first when this onnxruntime build has one: CUDA (onnxruntime-gpu) or DirectML
-            # (onnxruntime-directml: any DirectX 12 GPU on Windows). ODT_DEVICE=cpu forces the CPU.
-            available = ort.get_available_providers()
-            gpu = os.getenv("ODT_DEVICE", "auto").lower() != "cpu"
-            candidates = []
-            if gpu and "CUDAExecutionProvider" in available:
-                candidates.append(["CUDAExecutionProvider", cpu])
-            if gpu and "DmlExecutionProvider" in available:
-                # Laptops often have an integrated GPU too, and "device 0" may be either one
-                # (about 10x slower on the iGPU here). Ask DirectML for the high-performance GPU.
-                candidates.append([("DmlExecutionProvider", {"performance_preference": "high_performance"}), cpu])
-                candidates.append(["DmlExecutionProvider", cpu])  # older builds without that option
-            candidates.append([cpu])
-        last_error: Exception | None = None
-        for cand in candidates:
-            names = [p[0] if isinstance(p, tuple) else p for p in cand]
-            opts = ort.SessionOptions()
-            opts.graph_optimization_level = so.graph_optimization_level
-            opts.intra_op_num_threads, opts.inter_op_num_threads = so.intra_op_num_threads, 1
-            if "DmlExecutionProvider" in names:  # required settings for DirectML
-                opts.enable_mem_pattern = False
-                opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-            try:
-                session = ort.InferenceSession(str(model_path), sess_options=opts, providers=cand)
-                inp = session.get_inputs()[0]  # GPU init errors surface on the first run
-                hw = tuple(d if isinstance(d, int) else s for d, s in zip(inp.shape[2:4], (384, 640)))
-                session.run(None, {inp.name: np.zeros((1, 3, *hw), np.float32)})
-                self.session = session
-                self._new_session = lambda c=cand, o=opts: ort.InferenceSession(str(model_path), sess_options=o, providers=c)
-                break
-            except Exception as e:  # noqa: BLE001 - try the next option, ending with the CPU
-                last_error = e
-        else:
-            raise RuntimeError(f"Could not load {model_path}: {last_error}")
+
+        def probe(session):
+            inp = session.get_inputs()[0]
+            hw = tuple(d if isinstance(d, int) else s for d, s in zip(inp.shape[2:4], (384, 640)))
+            return {inp.name: np.zeros((1, 3, *hw), np.float32)}
+
+        self.session, self._new_session = create_session(model_path, probe, self.threads, providers)
         self.providers = self.session.get_providers()
         inp = self.session.get_inputs()[0]
         self.input_name = inp.name
+        hw = tuple(d if isinstance(d, int) else s for d, s in zip(inp.shape[2:4], (384, 640)))
         h, w = inp.shape[2], inp.shape[3]
         self.fixed_size: Optional[int] = h if isinstance(h, int) and isinstance(w, int) else None
         self.names = self._read_names()
@@ -187,7 +212,7 @@ class OnnxYoloDetector:
         # DirectML is fast only for the input shape a session first ran with: a different shape
         # (another video aspect ratio or model input size) runs ~10x slower. Keep one session per shape.
         self._per_shape = "DmlExecutionProvider" in self.providers and self.fixed_size is None
-        self._sessions: "OrderedDict[tuple, object]" = OrderedDict({hw: self.session})
+        self._sessions: dict[tuple, object] = {hw: self.session}
         self._lock = threading.Lock()
 
     def _session_for(self, blob: np.ndarray):
@@ -197,12 +222,13 @@ class OnnxYoloDetector:
         with self._lock:
             sess = self._sessions.get(key)
             if sess is None:
+                if len(self._sessions) >= 8:
+                    # Bound GPU memory. Sessions cannot be evicted (see _DML_KEEPALIVE), so
+                    # further shapes share the first session: correct, just slower.
+                    return self.session
                 sess = self._new_session()
                 sess.run(None, {self.input_name: blob})  # untimed warm-up for this shape
                 self._sessions[key] = sess
-                while len(self._sessions) > 8:  # bound GPU memory
-                    self._sessions.popitem(last=False)
-            self._sessions.move_to_end(key)
             return sess
 
     def _read_names(self) -> list[str]:

@@ -1,8 +1,12 @@
 import { api, apiUrl, uploadVideo, wsUrl } from "./api.js";
 import { drawDetections, GeometryEditor } from "./draw.js";
 import {
-  $, bindGeometryUI, buildSettings, chartByClass, chartLines, chartOverTime, esc, fmt, fmtDuration, renderKpis, toast,
+  $, bindGeometryUI, buildSettings, chartByClass, chartLines, chartOverTime, esc, fmt, fmtDuration, renderKpis,
+  renderPlates, toast,
 } from "./ui.js";
+
+const plateImage = (p, enhanced) =>
+  apiUrl(`/api/sessions/${encodeURIComponent(p.session_id)}/plates/${p.track_id}/image${enhanced ? "?enhanced=true" : ""}`);
 
 const state = { meta: null, sessionTimer: null, sessionId: null };
 
@@ -189,6 +193,7 @@ function initLive() {
     const what = e.type === "line_cross" ? `crossed ${geo?.name || e.ref_id} (${e.direction})`
       : e.type === "zone_enter" ? `entered ${geo?.name || e.ref_id}`
       : e.type === "zone_exit" ? `left ${geo?.name || e.ref_id} after ${fmt(e.value, 1)} s`
+      : e.type === "plate" ? `plate ${e.ref_id} (${Math.round((e.value || 0) * 100)}%)`
       : `stationary for ${fmt(e.value, 0)} s`;
     const div = document.createElement("div");
     div.textContent = `${e.t.toFixed(1).padStart(6)}s  #${e.track_id} ${e.class_name} ${what}`;
@@ -218,7 +223,7 @@ function initLive() {
         if (rtts.length > 20) rtts.shift();
         const rtt = rtts.reduce((a, b) => a + b, 0) / rtts.length;
         requestAnimationFrame(sendFrame); // one frame in flight: the server sets the pace
-        drawDetections(overlay, msg.objects, frameW, frameH);
+        drawDetections(overlay, msg.objects, frameW, frameH, true, msg.plates || []);
         editor.stats = msg.stats;
         editor.draw();
         msg.events.forEach(addEvent);
@@ -257,6 +262,22 @@ function initLive() {
 // ====================================================================== history
 function initHistory() {
   $("#history-refresh").onclick = loadHistory;
+  $("#plate-search-panel").classList.toggle("hidden", !state.meta.plates_available);
+  const results = $("#plate-results"), note = $("#plate-search-note");
+  $("#plate-search-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const q = $("#plate-search").value.trim();
+    if (!/[a-z0-9]/i.test(q)) { results.innerHTML = ""; note.textContent = "Enter part of a plate number."; return; }
+    try {
+      const found = await api(`/api/plates?q=${encodeURIComponent(q)}`);
+      note.textContent = `${found.length} match${found.length === 1 ? "" : "es"}`;
+      renderPlates(results, found, plateImage, { showSession: true, clickable: true, empty: "No plate matches that search." });
+    } catch (err) { toast(err.message, true); }
+  };
+  results.onclick = (e) => {
+    const card = e.target.closest(".plate-card");
+    if (card) location.hash = `#/session/${card.dataset.session}`;
+  };
 }
 
 async function loadHistory() {
@@ -370,6 +391,25 @@ async function openSession(id) {
     chartByClass($("#chart-class"), sm.unique_by_class, names);
     chartOverTime($("#chart-time"), sm.timeseries || [], names);
     chartLines($("#chart-lines"), sm.lines, names);
+
+    const platesOn = Boolean(s.config?.plates);
+    $("#session-plates-panel").classList.toggle("hidden", !platesOn);
+    if (platesOn) {
+      const plates = await api(`/api/sessions/${id}/plates`);
+      const read = plates.filter((p) => p.text).length;
+      $("#session-plates-note").textContent = `${read} read of ${plates.length} found` +
+        (s.has_video ? " · click a plate to jump to it in the video" : "") +
+        (s.config.blur_plates ? " · blurred in the video" : "");
+      renderPlates($("#session-plates"), plates, plateImage, {
+        clickable: s.has_video, empty: "No plates were found. Plates need to be fairly close to the camera.",
+      });
+      $("#session-plates").onclick = (e) => {
+        const card = e.target.closest(".plate-card");
+        if (!card || !s.has_video) return;
+        video.currentTime = Math.max(0, Number(card.dataset.t) - 0.5);
+        video.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+    }
     return false;
   };
   // Poll only while the session is running; tick() returns false once it has rendered the final report.

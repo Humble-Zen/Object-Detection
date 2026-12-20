@@ -38,7 +38,19 @@ CREATE TABLE IF NOT EXISTS events (
     ref_id TEXT, direction TEXT, value REAL
 );
 CREATE INDEX IF NOT EXISTS ix_ev_session ON events(session_id, t);
+CREATE TABLE IF NOT EXISTS plates (
+    session_id TEXT NOT NULL,
+    track_id INTEGER, class_name TEXT,
+    text TEXT, confidence REAL, reads INTEGER, agreeing INTEGER, lines INTEGER,
+    first_t REAL, last_t REAL, best_t REAL, best_frame INTEGER,
+    candidates_json TEXT, image TEXT, image_enhanced TEXT,
+    PRIMARY KEY (session_id, track_id)
+);
+CREATE INDEX IF NOT EXISTS ix_pl_text ON plates(text);
 """
+
+PLATE_COLUMNS = ("session_id", "track_id", "class_name", "text", "confidence", "reads", "agreeing", "lines",
+                 "first_t", "last_t", "best_t", "best_frame", "candidates_json", "image", "image_enhanced")
 
 JSON_FIELDS = ("config_json", "summary_json", "perf_json")
 
@@ -93,7 +105,7 @@ class Storage:
 
     def delete_session(self, session_id: str) -> None:
         with self._lock:
-            for table in ("track_records", "events"):
+            for table in ("track_records", "events", "plates"):
                 self._conn.execute(f"DELETE FROM {table} WHERE session_id=?", (session_id,))
             self._conn.execute("DELETE FROM sessions WHERE id=?", (session_id,))
 
@@ -121,6 +133,41 @@ class Storage:
         if rows:
             with self._lock:
                 self._conn.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?)", rows)
+
+    # ------------------------------------------------------------------ plates
+    def add_plates(self, rows: list[tuple]) -> None:
+        if rows:
+            with self._lock:
+                self._conn.executemany(
+                    f"INSERT OR REPLACE INTO plates ({', '.join(PLATE_COLUMNS)}) "
+                    f"VALUES ({', '.join('?' * len(PLATE_COLUMNS))})", rows)
+
+    @staticmethod
+    def _plate(row: sqlite3.Row) -> dict:
+        d = dict(row)
+        d["candidates"] = json.loads(d.pop("candidates_json") or "{}")
+        return d
+
+    def list_plates(self, session_id: str) -> list[dict]:
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM plates WHERE session_id=? ORDER BY best_t", (session_id,)).fetchall()
+        return [self._plate(r) for r in rows]
+
+    def get_plate(self, session_id: str, track_id: int) -> Optional[dict]:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM plates WHERE session_id=? AND track_id=?",
+                                     (session_id, track_id)).fetchone()
+        return self._plate(row) if row else None
+
+    def search_plates(self, query: str, limit: int = 200) -> list[dict]:
+        """Plates containing ``query`` (letters and digits only, case-insensitive), newest first."""
+        q = "".join(c for c in query.upper() if c.isascii() and c.isalnum())  # so no LIKE wildcards remain
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT p.*, s.source_name, s.created_at FROM plates p JOIN sessions s ON s.id = p.session_id "
+                "WHERE p.text != '' AND p.text LIKE ? ORDER BY s.created_at DESC, p.best_t LIMIT ?",
+                (f"%{q}%", limit)).fetchall()
+        return [self._plate(r) for r in rows]
 
     def iter_query(self, sql: str, params: tuple = (), batch: int = 2000) -> Iterator[sqlite3.Row]:
         # A separate read-only connection so long exports don't block writers.

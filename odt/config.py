@@ -92,6 +92,14 @@ class PipelineConfig(BaseModel):
     # Uploaded videos: frames per second actually analysed (0 = every frame)
     target_fps: float = Field(15.0, ge=0, le=60)
 
+    # Number plates (ANPR): read plates on cars, motorcycles, buses and trucks
+    plates: bool = False
+    plate_region: Literal["IN", "ANY"] = "IN"   # IN: decode with Indian plate rules
+    # vehicles: search plates on detected vehicles (road / wide views);
+    # frame: search the whole frame and track plates directly (close-up gate / parking cameras)
+    plate_source: Literal["vehicles", "frame"] = "vehicles"
+    blur_plates: bool = False                   # blur plates in the annotated video
+
     @field_validator("imgsz")
     @classmethod
     def _stride_multiple(cls, v: int) -> int:
@@ -120,6 +128,8 @@ class Settings(BaseModel):
     keep_sessions: int       # 0 = keep every session
     allowed_origins: list[str]
     max_live_seconds: float = 0  # 0 = unlimited
+    plate_detector_path: Optional[Path] = None
+    plate_ocr_path: Optional[Path] = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -128,6 +138,9 @@ class Settings(BaseModel):
         return cls(
             data_dir=Path(os.getenv("DATA_DIR", root / "data")),
             model_path=Path(os.getenv("MODEL_PATH", root / "models" / "yolo11n.onnx")),
+            plate_detector_path=Path(os.getenv("PLATE_DETECTOR_PATH",
+                                               root / "models" / "yolo-v9-s-608-license-plates-end2end.onnx")),
+            plate_ocr_path=Path(os.getenv("PLATE_OCR_PATH", root / "models" / "cct_xs_v2_global.onnx")),
             ort_threads=int(os.getenv("ORT_THREADS", "0")),
             max_upload_mb=int(os.getenv("MAX_UPLOAD_MB", "0")),
             max_video_seconds=float(os.getenv("MAX_VIDEO_SECONDS", "0")),
